@@ -12,15 +12,15 @@
     <string name="history_share">Share</string>
     <string name="history_send_again">Send again</string>
     <string name="history_delete">Delete</string>
-    <string name="carrier_ups">UPS</string>
-    <string name="carrier_dhl">DHL</string>
-    <string name="carrier_dpd">DPD</string>
-    <string name="carrier_usps">USPS</string>
-    <string name="carrier_amazon">Amazon Logistics</string>
+    <string name="carrier_ups" translatable="false">UPS</string>
+    <string name="carrier_dhl" translatable="false">DHL</string>
+    <string name="carrier_dpd" translatable="false">DPD</string>
+    <string name="carrier_usps" translatable="false">USPS</string>
+    <string name="carrier_amazon" translatable="false">Amazon Logistics</string>
     <string name="carrier_postal_s10">Postal (UPU S10)</string>
-    <string name="carrier_sscc" tools:ignore="Typos">GS1 SSCC</string>
+    <string name="carrier_sscc" translatable="false" tools:ignore="Typos">GS1 SSCC</string>
     <string name="carrier_unknown">Unknown</string>
-    <string name="history_carrier_and_timestamp">%1$s · %2$s</string>
+    <string name="history_carrier_and_timestamp" translatable="false">%1$s · %2$s</string>
     <string name="scan_camera_needed_prompt">Camera access is needed to scan labels.</string>
     <string name="scan_camera_permission_grant">Grant camera access</string>
     <string name="scan_toggle_flashlight">Toggle flashlight</string>
@@ -34,7 +34,7 @@
     <string name="scan_send">Send</string>
     <string name="scan_enter_tracking_number_prompt">Enter tracking number</string>
     <string name="scan_8_40_letters_digits_expected_hint">8–40 letters/digits expected</string>
-    <string name="scan_ok">OK</string>
+    <string name="scan_ok" translatable="false">OK</string>
     <string name="scan_cancel">Cancel</string>
     <string name="scan_probably_carriername_and_format">Probably %1$s · %2$s</string>
     <string name="settings_general">General</string>
@@ -53,6 +53,11 @@
     <string name="settings_smtp_password">SMTP password</string>
     <string name="settings_sender_address_blank_smtp_user">Sender address (blank = SMTP user)</string>
     <string name="settings_send_test_email">Send test email</string>
-    <string name="settings_port">Port</string>
+    <string name="settings_port" translatable="false">Port</string>
     <string name="settings_save">Save</string>
+    <string name="scan_queued">Queued %1$s</string>
+    <string name="settings_saved">Saved</string>
+    <string name="settings_desktop_test_ok">Desktop test OK</string>
+    <string name="settings_email_test_ok">Email test OK</string>
+    <string name="settings_email_incomplete">SMTP server, sender and recipient are required</string>
 </resources>

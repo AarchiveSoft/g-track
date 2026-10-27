@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tab_scan">Scannen</string>
+    <string name="tab_history">Verlauf</string>
+    <string name="tab_settings">Einstellungen</string>
+    <string name="history_no_scans_yet">Noch keine Scans</string>
+    <string name="history_retrying">Neuer Versuch (%1$d)</string>
+    <string name="history_pending">Ausstehend</string>
+    <string name="history_sent_via">Gesendet über %1$s</string>
+    <string name="history_failed">Fehlgeschlagen</string>
+    <string name="history_share_tracking_number">Sendungsnummer teilen</string>
+    <string name="history_share">Teilen</string>
+    <string name="history_send_again">Erneut senden</string>
+    <string name="history_delete">Löschen</string>
+    <string name="carrier_postal_s10">Post (UPU S10)</string>
+    <string name="carrier_unknown">Unbekannt</string>
+    <string name="scan_camera_needed_prompt">Zum Scannen von Etiketten wird Zugriff auf die Kamera benötigt.</string>
+    <string name="scan_camera_permission_grant">Kamerazugriff erlauben</string>
+    <string name="scan_toggle_flashlight">Taschenlampe ein/aus</string>
+    <string name="scan_camera_instruction">Kamera auf den Barcode des Etiketts richten</string>
+    <string name="scan_enter_number_manually">Nummer manuell eingeben</string>
+    <string name="scan_tracking_number_detected">Sendungsnummer erkannt</string>
+    <string name="scan_carrier_unknown">Paketdienst unbekannt · %1$s</string>
+    <string name="scan_already_scanned_on_timestamp">Bereits gescannt am %1$s (%2$s)</string>
+    <string name="scan_rescan">Neu scannen</string>
+    <string name="scan_send_anyway">Trotzdem senden</string>
+    <string name="scan_send">Senden</string>
+    <string name="scan_enter_tracking_number_prompt">Sendungsnummer eingeben</string>
+    <string name="scan_8_40_letters_digits_expected_hint">8–40 Buchstaben/Ziffern erwartet</string>
+    <string name="scan_cancel">Abbrechen</string>
+    <string name="scan_probably_carriername_and_format">Vermutlich %1$s · %2$s</string>
+    <string name="scan_queued">%1$s zum Senden vorgemerkt</string>
+    <string name="settings_general">Allgemein</string>
+    <string name="settings_device_name_blank_phone_model">Gerätename (leer = Telefonmodell)</string>
+    <string name="settings_confirm_each_scan_before_sending">Jeden Scan vor dem Senden bestätigen</string>
+    <string name="settings_desktop_receiver_tried_first">PC-Empfänger (wird zuerst versucht)</string>
+    <string name="settings_send_to_desktop">An PC senden</string>
+    <string name="settings_pc_address_ip_or_hostname">PC-Adresse (IP oder Hostname)</string>
+    <string name="settings_token_shown_by_the_receiver_script">Token (wird vom Empfänger-Skript angezeigt)</string>
+    <string name="settings_test_connection">Verbindung testen</string>
+    <string name="settings_email_fallback">E-Mail (Ausweichweg)</string>
+    <string name="settings_send_by_email_if_desktop_is_unreachable">Per E-Mail senden, wenn der PC nicht erreichbar ist</string>
+    <string name="settings_send_to">Empfänger</string>
+    <string name="settings_smtp_server">SMTP-Server</string>
+    <string name="settings_smtp_user">SMTP-Benutzer</string>
+    <string name="settings_smtp_password">SMTP-Passwort</string>
+    <string name="settings_sender_address_blank_smtp_user">Absenderadresse (leer = SMTP-Benutzer)</string>
+    <string name="settings_send_test_email">Test-E-Mail senden</string>
+    <string name="settings_save">Speichern</string>
+    <string name="settings_saved">Gespeichert</string>
+    <string name="settings_desktop_test_ok">Verbindung zum PC OK</string>
+    <string name="settings_email_test_ok">Test-E-Mail gesendet</string>
+    <string name="settings_email_incomplete">SMTP-Server, Absender und Empfänger sind erforderlich</string>
+</resources>

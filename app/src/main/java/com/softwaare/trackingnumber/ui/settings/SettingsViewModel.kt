@@ -1,10 +1,12 @@
 package com.softwaare.trackingnumber.ui.settings
 
+import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.softwaare.trackingnumber.R
 import com.softwaare.trackingnumber.TrackingApp
 import com.softwaare.trackingnumber.delivery.DeliveryResult
 import com.softwaare.trackingnumber.delivery.DeliveryScheduler
@@ -12,6 +14,7 @@ import com.softwaare.trackingnumber.delivery.DesktopReceiverChannel
 import com.softwaare.trackingnumber.delivery.EmailChannel
 import com.softwaare.trackingnumber.settings.AppSettings
 import com.softwaare.trackingnumber.settings.SettingsRepository
+import com.softwaare.trackingnumber.ui.UiText
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -28,8 +31,8 @@ class SettingsViewModel(
     private val _saved = MutableStateFlow<AppSettings?>(null)
     val saved: StateFlow<AppSettings?> = _saved.asStateFlow()
 
-    private val _status = MutableStateFlow<String?>(null)
-    val status: StateFlow<String?> = _status.asStateFlow()
+    private val _status = MutableStateFlow<UiText?>(null)
+    val status: StateFlow<UiText?> = _status.asStateFlow()
 
     private val _busy = MutableStateFlow(false)
     val busy: StateFlow<Boolean> = _busy.asStateFlow()
@@ -42,33 +45,34 @@ class SettingsViewModel(
         viewModelScope.launch {
             repository.save(draft)
             _saved.value = repository.current()
-            _status.value = "Saved"
+            _status.value = UiText.Res(R.string.settings_saved)
             // Scans waiting for a configured target can go out now.
             scheduler.enqueue()
         }
     }
 
-    fun testDesktop(draft: AppSettings) = runTest("Desktop") { desktopChannel.ping(draft) }
+    fun testDesktop(draft: AppSettings) = runTest(R.string.settings_desktop_test_ok) { desktopChannel.ping(draft) }
 
-    fun testEmail(draft: AppSettings) = runTest("Email") {
+    fun testEmail(draft: AppSettings) {
         if (!emailChannel.isConfigured(draft.copy(emailEnabled = true))) {
-            DeliveryResult.Failure("SMTP server, sender and recipient are required")
-        } else {
-            emailChannel.sendTest(draft)
+            _status.value = UiText.Res(R.string.settings_email_incomplete)
+            return
         }
+        runTest(R.string.settings_email_test_ok) { emailChannel.sendTest(draft) }
     }
 
     fun statusShown() {
         _status.value = null
     }
 
-    private fun runTest(name: String, block: suspend () -> DeliveryResult) {
+    private fun runTest(@StringRes successMessage: Int, block: suspend () -> DeliveryResult) {
         if (_busy.value) return
         _busy.value = true
         viewModelScope.launch {
             _status.value = when (val result = block()) {
-                DeliveryResult.Success -> "$name test OK"
-                is DeliveryResult.Failure -> result.reason
+                DeliveryResult.Success -> UiText.Res(successMessage)
+                // Technical errors from the delivery code stay untranslated.
+                is DeliveryResult.Failure -> UiText.Raw(result.reason)
             }
             _busy.value = false
         }

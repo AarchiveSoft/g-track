@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.google.mlkit.vision.barcode.common.Barcode
+import com.softwaare.trackingnumber.R
 import com.softwaare.trackingnumber.TrackingApp
 import com.softwaare.trackingnumber.data.ScanEntity
 import com.softwaare.trackingnumber.data.ScanRepository
@@ -14,6 +15,7 @@ import com.softwaare.trackingnumber.scan.ParsedTrackingNumber
 import com.softwaare.trackingnumber.scan.TrackingNumberParser
 import com.softwaare.trackingnumber.scan.barcodeFormatName
 import com.softwaare.trackingnumber.settings.SettingsRepository
+import com.softwaare.trackingnumber.ui.UiText
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -113,7 +115,7 @@ class ScanViewModel(
         scheduler.enqueue()
         rememberHandled(candidate.parsed.trackingNumber)
         _uiState.update {
-            it.copy(candidate = null, message = "Queued ${candidate.parsed.trackingNumber}")
+            it.copy(candidate = null, message = UiText.Res(R.string.scan_queued, candidate.parsed.trackingNumber))
         }
     }
 

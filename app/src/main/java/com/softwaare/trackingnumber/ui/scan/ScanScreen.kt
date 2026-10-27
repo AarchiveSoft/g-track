@@ -63,6 +63,7 @@ import com.google.mlkit.vision.barcode.common.Barcode
 import com.softwaare.trackingnumber.R
 import com.softwaare.trackingnumber.scan.BarcodeAnalyzer
 import com.softwaare.trackingnumber.scan.Carrier
+import com.softwaare.trackingnumber.ui.asString
 import com.softwaare.trackingnumber.ui.formatTimestamp
 import java.util.concurrent.Executors
 
@@ -91,8 +92,9 @@ fun ScanScreen(
     }
 
     val snackbarHostState = remember { SnackbarHostState() }
-    LaunchedEffect(state.message) {
-        state.message?.let {
+    val messageText = state.message?.asString()
+    LaunchedEffect(messageText) {
+        messageText?.let {
             snackbarHostState.showSnackbar(it)
             viewModel.messageShown()
         }

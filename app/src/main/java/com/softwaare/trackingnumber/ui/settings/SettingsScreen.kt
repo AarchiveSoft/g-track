@@ -38,6 +38,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.softwaare.trackingnumber.R
 import com.softwaare.trackingnumber.settings.SmtpSecurity
+import com.softwaare.trackingnumber.ui.asString
 
 @Composable
 fun SettingsScreen(modifier: Modifier = Modifier, viewModel: SettingsViewModel = viewModel(factory = SettingsViewModel.Factory)) {
@@ -52,8 +53,9 @@ fun SettingsScreen(modifier: Modifier = Modifier, viewModel: SettingsViewModel =
     var draft by remember(loaded) { mutableStateOf(loaded) }
 
     val snackbarHostState = remember { SnackbarHostState() }
-    LaunchedEffect(status) {
-        status?.let {
+    val statusText = status?.asString()
+    LaunchedEffect(statusText) {
+        statusText?.let {
             snackbarHostState.showSnackbar(it)
             viewModel.statusShown()
         }
