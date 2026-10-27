@@ -107,4 +107,7 @@ has a `Save-ToDatabase` hook. Possible routes:
 - The SMTP password is stored in app-private DataStore, not encrypted. Move it to Keystore-backed storage.
 - The PC is configured by IP address. Consider mDNS/NSD discovery or a fixed hostname.
 - The carrier detection is a heuristic. Extend `TrackingNumberParser` with the carriers you actually receive.
+- **Carrier handling (planned):** only two carriers are used in practice. Narrow detection to their number
+  formats so both scanned and typed numbers get the right carrier (manual entry currently ends up "Unknown"),
+  and let the user pick or correct the carrier manually on the confirm card / manual-entry dialog.
 - UI strings are inline English. Move them to `strings.xml` if a translation (e.g. German) is wanted.

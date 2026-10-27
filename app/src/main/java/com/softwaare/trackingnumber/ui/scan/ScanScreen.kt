@@ -49,6 +49,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -59,24 +60,32 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.google.mlkit.vision.barcode.common.Barcode
+import com.softwaare.trackingnumber.R
 import com.softwaare.trackingnumber.scan.BarcodeAnalyzer
 import com.softwaare.trackingnumber.scan.Carrier
 import com.softwaare.trackingnumber.ui.formatTimestamp
 import java.util.concurrent.Executors
 
 @Composable
-fun ScanScreen(modifier: Modifier = Modifier, viewModel: ScanViewModel = viewModel(factory = ScanViewModel.Factory)) {
+fun ScanScreen(
+    modifier: Modifier = Modifier,
+    viewModel: ScanViewModel = viewModel(factory = ScanViewModel.Factory)
+) {
     val context = LocalContext.current
     val state by viewModel.uiState.collectAsStateWithLifecycle()
 
     var hasCameraPermission by remember {
         mutableStateOf(
-            ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.CAMERA
+            ) == PackageManager.PERMISSION_GRANTED
         )
     }
-    val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
-        hasCameraPermission = it
-    }
+    val permissionLauncher =
+        rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+            hasCameraPermission = it
+        }
     LaunchedEffect(Unit) {
         if (!hasCameraPermission) permissionLauncher.launch(Manifest.permission.CAMERA)
     }
@@ -90,34 +99,50 @@ fun ScanScreen(modifier: Modifier = Modifier, viewModel: ScanViewModel = viewMod
     }
 
     // ToneGenerator can fail to initialize on some devices; the beep is optional.
-    val toneGenerator = remember { runCatching { ToneGenerator(AudioManager.STREAM_NOTIFICATION, 80) }.getOrNull() }
+    val toneGenerator =
+        remember { runCatching { ToneGenerator(AudioManager.STREAM_NOTIFICATION, 80) }.getOrNull() }
     DisposableEffect(Unit) { onDispose { toneGenerator?.release() } }
     LaunchedEffect(state.candidate) {
         if (state.candidate != null) toneGenerator?.startTone(ToneGenerator.TONE_PROP_BEEP, 150)
     }
 
-    Box(modifier.fillMaxSize().background(Color.Black)) {
+    Box(
+        modifier
+            .fillMaxSize()
+            .background(Color.Black)
+    ) {
         if (hasCameraPermission) {
             CameraPreview(onBarcodes = viewModel::onBarcodesDetected, torchOn = state.torchOn)
             AimingFrame(Modifier.align(Alignment.Center))
         } else {
             Column(
-                Modifier.align(Alignment.Center).padding(24.dp),
+                Modifier
+                    .align(Alignment.Center)
+                    .padding(24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Text("Camera access is needed to scan labels.", color = Color.White)
+                Text(stringResource(R.string.scan_camera_needed_prompt), color = Color.White)
                 Spacer(Modifier.height(12.dp))
                 Button(onClick = { permissionLauncher.launch(Manifest.permission.CAMERA) }) {
-                    Text("Grant camera access")
+                    Text(stringResource(R.string.scan_camera_permission_grant))
                 }
             }
         }
 
-        Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(16.dp)) {
+        Column(
+            Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .padding(16.dp)
+        ) {
             SnackbarHost(snackbarHostState)
             val candidate = state.candidate
             if (candidate != null) {
-                CandidateCard(candidate, onConfirm = viewModel::confirm, onDismiss = viewModel::dismiss)
+                CandidateCard(
+                    candidate,
+                    onConfirm = viewModel::confirm,
+                    onDismiss = viewModel::dismiss
+                )
             } else {
                 Row(
                     Modifier.fillMaxWidth(),
@@ -127,17 +152,22 @@ fun ScanScreen(modifier: Modifier = Modifier, viewModel: ScanViewModel = viewMod
                     FilledTonalIconButton(onClick = viewModel::toggleTorch) {
                         Icon(
                             if (state.torchOn) Icons.Filled.FlashlightOff else Icons.Filled.FlashlightOn,
-                            contentDescription = "Toggle flashlight",
+                            contentDescription = stringResource(R.string.scan_toggle_flashlight),
                         )
                     }
                     Text(
-                        "Point the camera at the label barcode",
+                        stringResource(R.string.scan_camera_instruction),
                         color = Color.White,
                         textAlign = TextAlign.Center,
-                        modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(horizontal = 8.dp),
                     )
                     FilledTonalIconButton(onClick = { viewModel.setManualEntryVisible(true) }) {
-                        Icon(Icons.Filled.Keyboard, contentDescription = "Enter number manually")
+                        Icon(
+                            Icons.Filled.Keyboard,
+                            contentDescription = stringResource(R.string.scan_enter_number_manually)
+                        )
                     }
                 }
             }
@@ -205,7 +235,10 @@ private fun AimingFrame(modifier: Modifier) {
 private fun CandidateCard(candidate: ScanCandidate, onConfirm: () -> Unit, onDismiss: () -> Unit) {
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp)) {
-            Text("Tracking number detected", style = MaterialTheme.typography.labelLarge)
+            Text(
+                stringResource(R.string.scan_tracking_number_detected),
+                style = MaterialTheme.typography.labelLarge
+            )
             Spacer(Modifier.height(4.dp))
             Text(
                 candidate.parsed.trackingNumber,
@@ -214,23 +247,46 @@ private fun CandidateCard(candidate: ScanCandidate, onConfirm: () -> Unit, onDis
                 fontWeight = FontWeight.Bold,
             )
             val carrier = candidate.parsed.carrier
+            val dispName = stringResource(carrier.displayName)
+            val carrierFormat = candidate.barcodeFormat
+
             Text(
-                (if (carrier == Carrier.UNKNOWN) "Carrier unknown" else "Probably ${carrier.displayName}") +
-                    " · ${candidate.barcodeFormat}",
+                if (carrier == Carrier.UNKNOWN) stringResource(
+                    R.string.scan_carrier_unknown,
+                    carrierFormat
+                )
+                else stringResource(
+                    R.string.scan_probably_carriername_and_format,
+                    dispName,
+                    carrierFormat
+                ),
                 style = MaterialTheme.typography.bodySmall,
             )
             candidate.previous?.let {
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    "Already scanned on ${formatTimestamp(it.scannedAt)} (${it.status.name.lowercase()})",
+                    stringResource(
+                        R.string.scan_already_scanned_on_timestamp,
+                        formatTimestamp(it.scannedAt),
+                        it.status.name.lowercase()
+                    ),
                     color = MaterialTheme.colorScheme.error,
                     style = MaterialTheme.typography.bodyMedium,
                 )
             }
             Spacer(Modifier.height(12.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
-                OutlinedButton(onClick = onDismiss) { Text("Rescan") }
-                Button(onClick = onConfirm) { Text(if (candidate.previous != null) "Send anyway" else "Send") }
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)
+            ) {
+                OutlinedButton(onClick = onDismiss) { Text(stringResource(R.string.scan_rescan)) }
+                Button(onClick = onConfirm) {
+                    Text(
+                        if (candidate.previous != null) stringResource(R.string.scan_send_anyway) else stringResource(
+                            R.string.scan_send
+                        )
+                    )
+                }
             }
         }
     }
@@ -242,7 +298,7 @@ private fun ManualEntryDialog(onSubmit: (String) -> Boolean, onDismiss: () -> Un
     var invalid by remember { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Enter tracking number") },
+        title = { Text(stringResource(R.string.scan_enter_tracking_number_prompt)) },
         text = {
             OutlinedTextField(
                 value = text,
@@ -250,11 +306,19 @@ private fun ManualEntryDialog(onSubmit: (String) -> Boolean, onDismiss: () -> Un
                 singleLine = true,
                 isError = invalid,
                 supportingText = if (invalid) {
-                    { Text("8–40 letters/digits expected") }
+                    { Text(stringResource(R.string.scan_8_40_letters_digits_expected_hint)) }
                 } else null,
             )
         },
-        confirmButton = { TextButton(onClick = { invalid = !onSubmit(text) }) { Text("OK") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        confirmButton = {
+            TextButton(onClick = { invalid = !onSubmit(text) }) {
+                Text(
+                    stringResource(
+                        R.string.scan_ok
+                    )
+                )
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.scan_cancel)) } },
     )
 }

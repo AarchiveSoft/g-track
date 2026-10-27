@@ -4,6 +4,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.History
@@ -20,15 +21,16 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import com.softwaare.trackingnumber.ui.history.HistoryScreen
 import com.softwaare.trackingnumber.ui.scan.ScanScreen
 import com.softwaare.trackingnumber.ui.settings.SettingsScreen
 import com.softwaare.trackingnumber.ui.theme.TrackingTheme
 
-private enum class Tab(val label: String, val icon: ImageVector) {
-    SCAN("Scan", Icons.Filled.QrCodeScanner),
-    HISTORY("History", Icons.Filled.History),
-    SETTINGS("Settings", Icons.Filled.Settings),
+private enum class Tab(@param:StringRes val label: Int, val icon: ImageVector) {
+    SCAN(R.string.tab_scan, Icons.Filled.QrCodeScanner),
+    HISTORY(R.string.tab_history, Icons.Filled.History),
+    SETTINGS(R.string.tab_settings, Icons.Filled.Settings),
 }
 
 class MainActivity : ComponentActivity() {
@@ -46,7 +48,7 @@ class MainActivity : ComponentActivity() {
                                     selected = tab == it,
                                     onClick = { tab = it },
                                     icon = { Icon(it.icon, contentDescription = null) },
-                                    label = { Text(it.label) },
+                                    label = { Text(stringResource(it.label)) },
                                 )
                             }
                         }

@@ -1,18 +1,21 @@
 package com.softwaare.trackingnumber.scan
 
+import androidx.annotation.StringRes
+import com.softwaare.trackingnumber.R
+
 /**
  * Carrier guess derived from the number's shape. This is a heuristic for display/sorting only;
  * many carriers use plain digit runs that cannot be told apart, those stay [UNKNOWN].
  */
-enum class Carrier(val displayName: String) {
-    UPS("UPS"),
-    DHL("DHL"),
-    DPD("DPD"),
-    USPS("USPS"),
-    AMAZON("Amazon Logistics"),
-    POSTAL_S10("Postal (UPU S10)"),
-    SSCC("GS1 SSCC"),
-    UNKNOWN("Unknown"),
+enum class Carrier(@param:StringRes val displayName: Int) {
+    UPS(R.string.carrier_ups),
+    DHL(R.string.carrier_dhl),
+    DPD(R.string.carrier_dpd),
+    USPS(R.string.carrier_usps),
+    AMAZON(R.string.carrier_amazon),
+    POSTAL_S10(R.string.carrier_postal_s10),
+    SSCC(R.string.carrier_sscc),
+    UNKNOWN(R.string.carrier_unknown),
 }
 
 data class ParsedTrackingNumber(

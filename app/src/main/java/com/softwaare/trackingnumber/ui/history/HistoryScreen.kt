@@ -22,23 +22,32 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.softwaare.trackingnumber.R
 import com.softwaare.trackingnumber.data.DeliveryStatus
 import com.softwaare.trackingnumber.data.ScanEntity
+import com.softwaare.trackingnumber.scan.Carrier
 import com.softwaare.trackingnumber.ui.formatTimestamp
 
 @Composable
-fun HistoryScreen(modifier: Modifier = Modifier, viewModel: HistoryViewModel = viewModel(factory = HistoryViewModel.Factory)) {
+fun HistoryScreen(
+    modifier: Modifier = Modifier,
+    viewModel: HistoryViewModel = viewModel(factory = HistoryViewModel.Factory)
+) {
     val items by viewModel.items.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
     if (items.isEmpty()) {
         Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text("No scans yet", style = MaterialTheme.typography.bodyLarge)
+            Text(
+                stringResource(R.string.history_no_scans_yet),
+                style = MaterialTheme.typography.bodyLarge
+            )
         }
         return
     }
@@ -60,7 +69,12 @@ fun HistoryScreen(modifier: Modifier = Modifier, viewModel: HistoryViewModel = v
 }
 
 @Composable
-private fun ScanRow(scan: ScanEntity, onSendAgain: () -> Unit, onShare: () -> Unit, onDelete: () -> Unit) {
+private fun ScanRow(
+    scan: ScanEntity,
+    onSendAgain: () -> Unit,
+    onShare: () -> Unit,
+    onDelete: () -> Unit
+) {
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -72,26 +86,38 @@ private fun ScanRow(scan: ScanEntity, onSendAgain: () -> Unit, onShare: () -> Un
                 )
                 AssistChip(onClick = {}, label = { Text(statusLabel(scan)) })
             }
+            val carrier = Carrier.entries.find { it.name == scan.carrier} ?: Carrier.UNKNOWN
+            val carrierLabel = stringResource(carrier.displayName)
+            val date = formatTimestamp(scan.scannedAt)
             Text(
-                "${scan.carrier.lowercase().replaceFirstChar(Char::titlecase)} · ${formatTimestamp(scan.scannedAt)}",
+                stringResource(R.string.history_carrier_and_timestamp, carrierLabel, date),
                 style = MaterialTheme.typography.bodySmall,
             )
             if (scan.status != DeliveryStatus.DELIVERED && scan.lastError != null) {
-                Text(scan.lastError, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                Text(
+                    scan.lastError,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error
+                )
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                TextButton(onClick = onShare) { Text("Share") }
-                TextButton(onClick = onSendAgain) { Text("Send again") }
-                TextButton(onClick = onDelete) { Text("Delete") }
+                TextButton(onClick = onShare) { Text(stringResource(R.string.history_share)) }
+                TextButton(onClick = onSendAgain) { Text(stringResource(R.string.history_send_again)) }
+                TextButton(onClick = onDelete) { Text(stringResource(R.string.history_delete)) }
             }
         }
     }
 }
 
+@Composable
 private fun statusLabel(scan: ScanEntity): String = when (scan.status) {
-    DeliveryStatus.PENDING -> if (scan.attempts > 0) "Retrying (${scan.attempts})" else "Pending"
-    DeliveryStatus.DELIVERED -> "Sent via ${scan.deliveredVia}"
-    DeliveryStatus.FAILED -> "Failed"
+    DeliveryStatus.PENDING -> if (scan.attempts > 0) stringResource(
+        R.string.history_retrying,
+        scan.attempts
+    ) else stringResource(R.string.history_pending)
+
+    DeliveryStatus.DELIVERED -> stringResource(R.string.history_sent_via, scan.deliveredVia ?: "?")
+    DeliveryStatus.FAILED -> stringResource(R.string.history_failed)
 }
 
 /** Manual fallback: hand the number to any app (mail client, messenger, …). */
@@ -101,5 +127,6 @@ private fun share(context: Context, scan: ScanEntity) {
         putExtra(Intent.EXTRA_SUBJECT, "[TRACKING] ${scan.trackingNumber}")
         putExtra(Intent.EXTRA_TEXT, scan.trackingNumber)
     }
-    context.startActivity(Intent.createChooser(intent, "Share tracking number"))
+    context.startActivity(Intent.createChooser(intent,
+        context.getString(R.string.history_share_tracking_number)))
 }

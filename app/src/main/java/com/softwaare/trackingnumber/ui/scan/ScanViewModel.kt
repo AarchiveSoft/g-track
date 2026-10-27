@@ -32,7 +32,7 @@ data class ScanUiState(
     val candidate: ScanCandidate? = null,
     val showManualEntry: Boolean = false,
     val torchOn: Boolean = false,
-    val message: String? = null,
+    val message: UiText? = null,
 )
 
 class ScanViewModel(

@@ -1,6 +1,58 @@
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="app_name" translatable="false">G-Track</string>
     <string name="tab_scan">Scan</string>
     <string name="tab_history">History</string>
     <string name="tab_settings">Settings</string>
+    <string name="history_no_scans_yet">No scans yet</string>
+    <string name="history_retrying">Retrying (%1$d)</string>
+    <string name="history_pending">Pending</string>
+    <string name="history_sent_via">Sent via %1$s</string>
+    <string name="history_failed">Failed</string>
+    <string name="history_share_tracking_number">Share tracking number</string>
+    <string name="history_share">Share</string>
+    <string name="history_send_again">Send again</string>
+    <string name="history_delete">Delete</string>
+    <string name="carrier_ups">UPS</string>
+    <string name="carrier_dhl">DHL</string>
+    <string name="carrier_dpd">DPD</string>
+    <string name="carrier_usps">USPS</string>
+    <string name="carrier_amazon">Amazon Logistics</string>
+    <string name="carrier_postal_s10">Postal (UPU S10)</string>
+    <string name="carrier_sscc" tools:ignore="Typos">GS1 SSCC</string>
+    <string name="carrier_unknown">Unknown</string>
+    <string name="history_carrier_and_timestamp">%1$s · %2$s</string>
+    <string name="scan_camera_needed_prompt">Camera access is needed to scan labels.</string>
+    <string name="scan_camera_permission_grant">Grant camera access</string>
+    <string name="scan_toggle_flashlight">Toggle flashlight</string>
+    <string name="scan_camera_instruction">Point the camera at the label barcode</string>
+    <string name="scan_enter_number_manually">Enter number manually</string>
+    <string name="scan_tracking_number_detected">Tracking number detected</string>
+    <string name="scan_carrier_unknown">Carrier unknown · %1$s</string>
+    <string name="scan_already_scanned_on_timestamp">Already scanned on %1$s (%2$s)</string>
+    <string name="scan_rescan">Rescan</string>
+    <string name="scan_send_anyway">Send anyway</string>
+    <string name="scan_send">Send</string>
+    <string name="scan_enter_tracking_number_prompt">Enter tracking number</string>
+    <string name="scan_8_40_letters_digits_expected_hint">8–40 letters/digits expected</string>
+    <string name="scan_ok">OK</string>
+    <string name="scan_cancel">Cancel</string>
+    <string name="scan_probably_carriername_and_format">Probably %1$s · %2$s</string>
+    <string name="settings_general">General</string>
+    <string name="settings_device_name_blank_phone_model">Device name (blank = phone model)</string>
+    <string name="settings_confirm_each_scan_before_sending">Confirm each scan before sending</string>
+    <string name="settings_desktop_receiver_tried_first">Desktop receiver (tried first)</string>
+    <string name="settings_send_to_desktop">Send to desktop</string>
+    <string name="settings_pc_address_ip_or_hostname">PC address (IP or hostname)</string>
+    <string name="settings_token_shown_by_the_receiver_script">Token (shown by the receiver script)</string>
+    <string name="settings_test_connection">Test connection</string>
+    <string name="settings_email_fallback">Email (fallback)</string>
+    <string name="settings_send_by_email_if_desktop_is_unreachable">Send by email if desktop is unreachable</string>
+    <string name="settings_send_to">Send to</string>
+    <string name="settings_smtp_server">SMTP server</string>
+    <string name="settings_smtp_user">SMTP user</string>
+    <string name="settings_smtp_password">SMTP password</string>
+    <string name="settings_sender_address_blank_smtp_user">Sender address (blank = SMTP user)</string>
+    <string name="settings_send_test_email">Send test email</string>
+    <string name="settings_port">Port</string>
+    <string name="settings_save">Save</string>
 </resources>
