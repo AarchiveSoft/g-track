@@ -11,7 +11,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 
-private val Brand = Color(0xFF1F4E79)
+private val Brand = Color(0xFF006B8D)
 
 @Composable
 fun TrackingTheme(content: @Composable () -> Unit) {
@@ -21,7 +21,7 @@ fun TrackingTheme(content: @Composable () -> Unit) {
             val context = LocalContext.current
             if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         }
-        dark -> darkColorScheme(primary = Color(0xFF9CC7F2))
+        dark -> darkColorScheme(primary = Color(0xFF9A9A9C))
         else -> lightColorScheme(primary = Brand)
     }
     MaterialTheme(colorScheme = colorScheme, content = content)
