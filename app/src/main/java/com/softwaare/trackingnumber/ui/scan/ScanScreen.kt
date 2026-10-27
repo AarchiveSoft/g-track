@@ -1,0 +1,260 @@
+package com.softwaare.trackingnumber.ui.scan
+
+import android.Manifest
+import android.content.pm.PackageManager
+import android.media.AudioManager
+import android.media.ToneGenerator
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.camera.view.CameraController
+import androidx.camera.view.LifecycleCameraController
+import androidx.camera.view.PreviewView
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.FlashlightOff
+import androidx.compose.material.icons.filled.FlashlightOn
+import androidx.compose.material.icons.filled.Keyboard
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.google.mlkit.vision.barcode.common.Barcode
+import com.softwaare.trackingnumber.scan.BarcodeAnalyzer
+import com.softwaare.trackingnumber.scan.Carrier
+import com.softwaare.trackingnumber.ui.formatTimestamp
+import java.util.concurrent.Executors
+
+@Composable
+fun ScanScreen(modifier: Modifier = Modifier, viewModel: ScanViewModel = viewModel(factory = ScanViewModel.Factory)) {
+    val context = LocalContext.current
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+
+    var hasCameraPermission by remember {
+        mutableStateOf(
+            ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+        )
+    }
+    val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        hasCameraPermission = it
+    }
+    LaunchedEffect(Unit) {
+        if (!hasCameraPermission) permissionLauncher.launch(Manifest.permission.CAMERA)
+    }
+
+    val snackbarHostState = remember { SnackbarHostState() }
+    LaunchedEffect(state.message) {
+        state.message?.let {
+            snackbarHostState.showSnackbar(it)
+            viewModel.messageShown()
+        }
+    }
+
+    // ToneGenerator can fail to initialize on some devices; the beep is optional.
+    val toneGenerator = remember { runCatching { ToneGenerator(AudioManager.STREAM_NOTIFICATION, 80) }.getOrNull() }
+    DisposableEffect(Unit) { onDispose { toneGenerator?.release() } }
+    LaunchedEffect(state.candidate) {
+        if (state.candidate != null) toneGenerator?.startTone(ToneGenerator.TONE_PROP_BEEP, 150)
+    }
+
+    Box(modifier.fillMaxSize().background(Color.Black)) {
+        if (hasCameraPermission) {
+            CameraPreview(onBarcodes = viewModel::onBarcodesDetected, torchOn = state.torchOn)
+            AimingFrame(Modifier.align(Alignment.Center))
+        } else {
+            Column(
+                Modifier.align(Alignment.Center).padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text("Camera access is needed to scan labels.", color = Color.White)
+                Spacer(Modifier.height(12.dp))
+                Button(onClick = { permissionLauncher.launch(Manifest.permission.CAMERA) }) {
+                    Text("Grant camera access")
+                }
+            }
+        }
+
+        Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(16.dp)) {
+            SnackbarHost(snackbarHostState)
+            val candidate = state.candidate
+            if (candidate != null) {
+                CandidateCard(candidate, onConfirm = viewModel::confirm, onDismiss = viewModel::dismiss)
+            } else {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    FilledTonalIconButton(onClick = viewModel::toggleTorch) {
+                        Icon(
+                            if (state.torchOn) Icons.Filled.FlashlightOff else Icons.Filled.FlashlightOn,
+                            contentDescription = "Toggle flashlight",
+                        )
+                    }
+                    Text(
+                        "Point the camera at the label barcode",
+                        color = Color.White,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
+                    )
+                    FilledTonalIconButton(onClick = { viewModel.setManualEntryVisible(true) }) {
+                        Icon(Icons.Filled.Keyboard, contentDescription = "Enter number manually")
+                    }
+                }
+            }
+        }
+    }
+
+    if (state.showManualEntry) {
+        ManualEntryDialog(
+            onSubmit = viewModel::submitManual,
+            onDismiss = { viewModel.setManualEntryVisible(false) },
+        )
+    }
+}
+
+@Composable
+private fun CameraPreview(onBarcodes: (List<Barcode>) -> Unit, torchOn: Boolean) {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val currentOnBarcodes by rememberUpdatedState(onBarcodes)
+
+    val executor = remember { Executors.newSingleThreadExecutor() }
+    val analyzer = remember { BarcodeAnalyzer { currentOnBarcodes(it) } }
+    val controller = remember {
+        LifecycleCameraController(context).apply {
+            setEnabledUseCases(CameraController.IMAGE_ANALYSIS)
+            setImageAnalysisAnalyzer(executor, analyzer)
+        }
+    }
+
+    DisposableEffect(lifecycleOwner) {
+        controller.bindToLifecycle(lifecycleOwner)
+        onDispose { controller.unbind() }
+    }
+    DisposableEffect(Unit) {
+        onDispose {
+            controller.clearImageAnalysisAnalyzer()
+            analyzer.close()
+            executor.shutdown()
+        }
+    }
+    LaunchedEffect(torchOn) { controller.enableTorch(torchOn) }
+
+    AndroidView(
+        modifier = Modifier.fillMaxSize(),
+        factory = { ctx ->
+            PreviewView(ctx).apply {
+                scaleType = PreviewView.ScaleType.FILL_CENTER
+                this.controller = controller
+            }
+        },
+    )
+}
+
+@Composable
+private fun AimingFrame(modifier: Modifier) {
+    Box(
+        modifier
+            .fillMaxWidth(0.85f)
+            .height(160.dp)
+            .border(2.dp, Color.White.copy(alpha = 0.8f), RoundedCornerShape(12.dp))
+    )
+}
+
+@Composable
+private fun CandidateCard(candidate: ScanCandidate, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp)) {
+            Text("Tracking number detected", style = MaterialTheme.typography.labelLarge)
+            Spacer(Modifier.height(4.dp))
+            Text(
+                candidate.parsed.trackingNumber,
+                style = MaterialTheme.typography.headlineSmall,
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.Bold,
+            )
+            val carrier = candidate.parsed.carrier
+            Text(
+                (if (carrier == Carrier.UNKNOWN) "Carrier unknown" else "Probably ${carrier.displayName}") +
+                    " · ${candidate.barcodeFormat}",
+                style = MaterialTheme.typography.bodySmall,
+            )
+            candidate.previous?.let {
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "Already scanned on ${formatTimestamp(it.scannedAt)} (${it.status.name.lowercase()})",
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+            Spacer(Modifier.height(12.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
+                OutlinedButton(onClick = onDismiss) { Text("Rescan") }
+                Button(onClick = onConfirm) { Text(if (candidate.previous != null) "Send anyway" else "Send") }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ManualEntryDialog(onSubmit: (String) -> Boolean, onDismiss: () -> Unit) {
+    var text by remember { mutableStateOf("") }
+    var invalid by remember { mutableStateOf(false) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Enter tracking number") },
+        text = {
+            OutlinedTextField(
+                value = text,
+                onValueChange = { text = it; invalid = false },
+                singleLine = true,
+                isError = invalid,
+                supportingText = if (invalid) {
+                    { Text("8–40 letters/digits expected") }
+                } else null,
+            )
+        },
+        confirmButton = { TextButton(onClick = { invalid = !onSubmit(text) }) { Text("OK") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
