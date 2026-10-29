@@ -24,6 +24,8 @@ data class AppSettings(
     val desktopHost: String = "",
     val desktopPort: Int = 8765,
     val desktopToken: String = "",
+    /** Name of the G-Track Desktop machine from the pairing code (e.g. "SERVER01"), for display. */
+    val desktopName: String = "",
     val userLogin: String = "",
     val userName: String = "",
     // Set instead of the user on a shared device paired to a stock location (e.g. "2" / "Zürich").
@@ -32,6 +34,9 @@ data class AppSettings(
 ) {
     /** Paired with a personal or a location code: scans go through the order list. */
     val hasOrderScope: Boolean get() = userLogin.isNotBlank() || locationId.isNotBlank()
+
+    /** A pairing code was scanned at some point (host and token are set). */
+    val isPaired: Boolean get() = desktopHost.isNotBlank() && desktopToken.isNotBlank()
 }
 
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "settings")
@@ -55,6 +60,7 @@ class SettingsRepository(context: Context) {
         val desktopHost = stringPreferencesKey("desktop_host")
         val desktopPort = intPreferencesKey("desktop_port")
         val desktopToken = stringPreferencesKey("desktop_token")
+        val desktopName = stringPreferencesKey("desktop_name")
         val userLogin = stringPreferencesKey("user_login")
         val userName = stringPreferencesKey("user_name")
         val locationId = stringPreferencesKey("location_id")
@@ -70,6 +76,7 @@ class SettingsRepository(context: Context) {
             desktopHost = p[Keys.desktopHost] ?: d.desktopHost,
             desktopPort = p[Keys.desktopPort] ?: d.desktopPort,
             desktopToken = p[Keys.desktopToken] ?: d.desktopToken,
+            desktopName = p[Keys.desktopName] ?: d.desktopName,
             userLogin = p[Keys.userLogin] ?: d.userLogin,
             userName = p[Keys.userName] ?: d.userName,
             locationId = p[Keys.locationId] ?: d.locationId,
@@ -84,6 +91,7 @@ class SettingsRepository(context: Context) {
         p[Keys.desktopHost] = s.desktopHost.trim()
         p[Keys.desktopPort] = s.desktopPort
         p[Keys.desktopToken] = s.desktopToken.trim()
+        p[Keys.desktopName] = s.desktopName.trim()
         p[Keys.userLogin] = s.userLogin.trim()
         p[Keys.userName] = s.userName.trim()
         p[Keys.locationId] = s.locationId.trim()

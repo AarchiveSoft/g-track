@@ -61,8 +61,6 @@
     <string name="orders_token_invalid">Token invalid - Rescan QR Code</string>
     <string name="orders_unreachable">Server not available</string>
     <string name="orders_bad_response">Unexpected Answer</string>
-    <string name="orders_loaded">%1$d orders loaded</string>
-    <string name="settings_test_orders">Load orders (test)</string>
     <string name="scan_assign">Assign</string>
     <string name="scan_assign_later">Later</string>
     <string name="scan_assigned">%1$s → order %2$s (%3$s)</string>
@@ -81,6 +79,11 @@
     <string name="carrier_swiss_post">Swiss Post</string>
     <string name="pairing_message_location">%1$s (%2$s) · shared device %3$s</string>
     <string name="settings_shared_device">Shared device · location %1$s</string>
+    <string name="settings_connection">Connection</string>
+    <string name="settings_connected_to">Connected to %1$s</string>
+    <string name="settings_not_connected">Not connected</string>
+    <string name="settings_pair_hint">To connect or switch: scan the QR code in the Scan tab.</string>
+    <string name="settings_version" translatable="false">G-Track %1$s</string>
     <string name="scope_mine">My Orders</string>
     <string name="scope_location">Orders from %1$s</string>
 </resources>

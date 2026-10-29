@@ -52,8 +52,6 @@
     <string name="orders_token_invalid">Token ungültig - QR Code erneut scannen</string>
     <string name="orders_unreachable">Server nicht verfügbar</string>
     <string name="orders_bad_response">Ungültige Antwort</string>
-    <string name="orders_loaded">%1$d Aufträge geladen</string>
-    <string name="settings_test_orders">Aufträge laden (Test)</string>
     <string name="scan_assign">Zuordnen</string>
     <string name="scan_assign_later">Später</string>
     <string name="scan_assigned">%1$s → Auftrag %2$s (%3$s)</string>
@@ -72,6 +70,10 @@
     <string name="carrier_swiss_post">Post</string>
     <string name="pairing_message_location">%1$s (%2$s) · gemeinsames Gerät %3$s</string>
     <string name="settings_shared_device">Gemeinsames Gerät · Standort %1$s</string>
+    <string name="settings_connection">Verbindung</string>
+    <string name="settings_connected_to">Verbunden mit %1$s</string>
+    <string name="settings_not_connected">Nicht verbunden</string>
+    <string name="settings_pair_hint">Verbinden oder wechseln: QR-Code im Tab „Scannen“ scannen.</string>
     <string name="scope_mine">Meine Aufträge</string>
     <string name="scope_location">Aufträge von %1$s</string>
 </resources>

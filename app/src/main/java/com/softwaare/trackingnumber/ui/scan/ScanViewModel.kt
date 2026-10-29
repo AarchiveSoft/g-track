@@ -249,6 +249,7 @@ class ScanViewModel(
                     desktopHost = pairing.host,
                     desktopPort = pairing.port,
                     desktopToken = pairing.token,
+                    desktopName = pairing.pcName,
                     // A code sets either a user or a location; the other is cleared.
                     userLogin = pairing.user,
                     userName = pairing.userName,
