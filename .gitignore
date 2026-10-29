@@ -19,3 +19,15 @@ out/
 # OS
 .DS_Store
 Thumbs.db
+/hs_err_pid27360.log
+/hs_err_pid30624.log
+/local.properties
+/replay_pid27360.log
+/replay_pid11788.log
+/app/build/
+/.gradle/
+/.idea/
+/.kotlin/errors/errors-1793193156133.log
+/.kotlin/errors/errors-1793193287998.log
+/app/src/test/java/com/softwaare/trackingnumber/orders/OrderJsonTest.kt
+/app/src/test/java/com/softwaare/trackingnumber/scan/PairingLinkTest.kt
