@@ -1,0 +1,274 @@
+"""Request handling for the phone API and the pairing web page, independent of HTTP and Qt.
+
+Endpoints (all except the web page need the header X-Auth-Token):
+    GET  /ping                         connection test
+    POST /scan                         log a scan (CSV + clipboard), unchanged from the first version
+    GET  /orders[?location=&q=]        recent orders for the token's person, or a stock location's
+                                       (location tokens: always their own; PC token: ?user= or ?location=)
+    POST /assign                       {"orderNumber", "trackingNumber", "addressId"?}
+    POST /unassign                     same body; removes the number again (undo)
+    GET  /users                        people and locations for a selection list
+    GET  /  and  /pair?user= | ?location=   internal pairing page (no token; company network only)
+"""
+
+from __future__ import annotations
+
+import hmac
+import json
+import logging
+import re
+from dataclasses import dataclass
+from typing import Any, Callable, Protocol
+
+from .carriers import CARRIERS, detect_carrier
+from .config import Config
+from .orders import OrderError, OrderService
+from .pairing import computer_name, pairing_uri
+from .store import TRACKING_NUMBER, InvalidScan, Scan, ScanStore, StoreUnavailable, scan_from_payload
+from .users import User, UserDirectory
+from . import web
+
+log = logging.getLogger(__name__)
+
+ORDER_NUMBER = re.compile(r"^[A-Za-z0-9-]{1,32}$")
+MAX_ORDERS = 200
+
+
+class ApiEvents(Protocol):
+    def scan_received(self, scan: Scan, client: str) -> None: ...
+
+    def pinged(self, client: str) -> None: ...
+
+    def order_changed(self, text: str) -> None: ...
+
+
+@dataclass
+class Response:
+    status: int
+    body: Any  # dict -> JSON, str -> HTML
+
+    @property
+    def is_html(self) -> bool:
+        return isinstance(self.body, str)
+
+
+@dataclass(frozen=True)
+class Principal:
+    """Who is calling: a person, a stock location (shared phone), or neither (the PC token)."""
+
+    user: str | None = None
+    location: str | None = None
+
+
+def _error(status: int, message: str) -> Response:
+    return Response(status, {"status": "error", "message": message})
+
+
+class Api:
+    def __init__(self, config: Config, store: ScanStore, orders: OrderService, users: UserDirectory,
+                 events: ApiEvents, default_host: Callable[[], str]) -> None:
+        self.config = config
+        self.store = store
+        self.orders = orders
+        self.users = users
+        self.events = events
+        self.default_host = default_host
+
+    # --- entry point ------------------------------------------------------------------------
+
+    def handle(self, method: str, path: str, query: dict[str, str], token: str, body: bytes | None,
+               client: str, host_header: str) -> Response:
+        if method == "GET" and path in ("/", "/pair"):
+            if not self.config.web_page:
+                return _error(404, "Unknown endpoint")
+            return self._web(path, query, host_header)
+
+        principal = self.authenticate(token)
+        if principal is None:
+            log.info("Rejected request from %s: wrong token", client)
+            return _error(401, "Invalid token")
+
+        routes: dict[tuple[str, str], Callable[[], Response]] = {
+            ("GET", "/ping"): lambda: self.ping(principal, client),
+            ("GET", "/orders"): lambda: self.list_orders(principal, query),
+            ("GET", "/users"): self.list_users,
+            ("POST", "/scan"): lambda: self.scan(body, client),
+            ("POST", "/assign"): lambda: self.change_order(principal, body, assign=True),
+            ("POST", "/unassign"): lambda: self.change_order(principal, body, assign=False),
+        }
+        route = routes.get((method, path))
+        return route() if route else _error(404, "Unknown endpoint")
+
+    def authenticate(self, token: str) -> Principal | None:
+        if token and hmac.compare_digest(token.encode(), self.config.token.encode()):
+            return Principal()
+        user = self.users.user_for_token(token)
+        if user:
+            return Principal(user=user)
+        location = self.users.location_for_token(token)
+        return Principal(location=location) if location else None
+
+    # --- phone API --------------------------------------------------------------------------
+
+    def ping(self, principal: Principal, client: str) -> Response:
+        self.events.pinged(client)
+        payload: dict[str, Any] = {"status": "ok", "dryRun": self.orders.dry_run}
+        if principal.user:
+            payload.update(user=principal.user, userName=self.users.display_name(principal.user))
+        if principal.location:
+            payload.update(location=principal.location, locationName=self.users.location_name(principal.location))
+        return Response(200, payload)
+
+    def scan(self, body: bytes | None, client: str) -> Response:
+        try:
+            scan = scan_from_payload(_json(body))
+            stored = self.store.add(scan)
+        except InvalidScan as exc:
+            return _error(400, str(exc))
+        except StoreUnavailable as exc:
+            log.warning("%s", exc)
+            return _error(503, str(exc))
+        if not stored:
+            log.info("Duplicate delivery of %s ignored", scan.tracking_number)
+            return Response(200, {"status": "duplicate"})
+        log.info("Received %s from %s (%s)", scan.tracking_number, scan.device, client)
+        self.events.scan_received(scan, client)
+        return Response(200, {"status": "ok"})
+
+    def list_orders(self, principal: Principal, query: dict[str, str]) -> Response:
+        # A location token is fixed to its location. A personal token lists the person's orders, or a
+        # location's with ?location= (orders saved for a colleague); the person stays the logged actor.
+        # The PC token may choose either.
+        location = principal.location or query.get("location", "").strip() or None
+        user = None if location else (principal.user or query.get("user", "").strip())
+        if location and location not in self.config.locations:
+            return _error(400, f"Unbekannter Lagerort {location}")
+        if not user and not location:
+            return _error(400, "Kein Benutzer angegeben")
+        try:
+            orders = self.orders.recent_orders(user=user or None, location=location or None)
+        except Exception:
+            log.exception("Loading orders for %s failed", user or f"location {location}")
+            return _error(503, "Datenbank nicht erreichbar")
+
+        search = query.get("q", "").strip().casefold()
+        if search:
+            orders = [o for o in orders if search in " ".join(
+                (o.order_number, o.first_name, o.last_name, o.zip_code)).casefold()]
+        names = self.users.location_names()
+        payload: dict[str, Any] = {"status": "ok", "dryRun": self.orders.dry_run,
+                                   "orders": [o.to_json(names) for o in orders[:MAX_ORDERS]]}
+        if location:
+            payload.update(location=location, locationName=self.users.location_name(location))
+        else:
+            payload.update(user=user, userName=self.users.display_name(user))
+        if not principal.location:
+            # What a personal phone can switch to (the chips on the order screen): only the person's
+            # home location if one is set in "Benutzer verwalten", otherwise every location.
+            home = self.users.home_location(principal.user) if principal.user else ""
+            options = [loc for loc in self.users.locations() if not home or loc.id == home]
+            payload["availableLocations"] = [{"id": loc.id, "name": loc.name} for loc in options]
+        return Response(200, payload)
+
+    def change_order(self, principal: Principal, body: bytes | None, assign: bool) -> Response:
+        try:
+            payload = _json(body)
+        except InvalidScan as exc:
+            return _error(400, str(exc))
+        order_number = str(payload.get("orderNumber") or "")
+        number = str(payload.get("trackingNumber") or "")
+        address_id = str(payload.get("addressId") or "")
+        if not ORDER_NUMBER.match(order_number) or not TRACKING_NUMBER.match(number):
+            return _error(400, "Ungültige Auftrags- oder Sendungsnummer")
+
+        actor = self._actor(principal)
+        try:
+            if assign:
+                result = self.orders.assign(order_number, number, address_id, actor)
+            else:
+                result = self.orders.unassign(order_number, number, address_id, actor)
+        except OrderError as exc:
+            return _error(exc.status, str(exc))
+        except Exception:
+            log.exception("Changing order %s failed", order_number)
+            return _error(503, "Datenbank nicht erreichbar")
+
+        verb = "zugeordnet" if assign else "entfernt"
+        prefix = "[Testmodus] " if result.dry_run else ""
+        if result.status in ("ok", "dry_run"):
+            carrier = CARRIERS.get(detect_carrier(number))
+            label = f"{carrier.name} " if carrier else ""
+            self.events.order_changed(f"{prefix}{label}{number} → Auftrag {order_number} {verb} ({actor})")
+        return Response(200, result.to_json())
+
+    def list_users(self) -> Response:
+        return Response(200, {
+            "status": "ok",
+            "users": [{"login": u.login, "name": u.name} for u in self._all_users()],
+            "locations": [{"id": loc.id, "name": loc.name} for loc in self.users.locations()],
+        })
+
+    def _actor(self, principal: Principal) -> str:
+        if principal.user:
+            return principal.user
+        if principal.location:
+            return f"Gerät {self.users.location_name(principal.location)}"
+        return "PC-Token"
+
+    # --- web page ---------------------------------------------------------------------------
+
+    def _web(self, path: str, query: dict[str, str], host_header: str) -> Response:
+        if path == "/":
+            return Response(200, web.render_index(self.users.locations(), self._all_users()))
+
+        host = self._phone_host(host_header)
+        # The index form sends "who=user:<login>" or "who=location:<id>"; direct links may use either key.
+        kind, _, key = query.get("who", "").partition(":")
+        login = query.get("user", "").strip() or (key if kind == "user" else "")
+        location = query.get("location", "").strip() or (key if kind == "location" else "")
+
+        if location:
+            if location not in self.config.locations:
+                return Response(404, web.render_message("Unbekannt", "Diesen Standort gibt es nicht."))
+            name = self.users.location_name(location)
+            token = self.users.token_for_location(location)
+            uri = pairing_uri(host, self.config.port, token, computer_name(), location=location, location_name=name)
+            return Response(200, web.render_pair(name, "Gemeinsames Gerät", uri, host, self.config.port, token))
+
+        users = {u.login: u for u in self._all_users()}
+        user = users.get(login)
+        if user is None:
+            return Response(404, web.render_message("Unbekannt", "Diesen Benutzer gibt es nicht."))
+        token = self.users.token_for(login)
+        uri = pairing_uri(host, self.config.port, token, computer_name(), user.login, user.name)
+        return Response(200, web.render_pair(user.name, user.login, uri, host, self.config.port, token))
+
+    def _phone_host(self, host_header: str) -> str:
+        """The name the phone should use: the one the browser used (e.g. the internal subdomain),
+        unless the phone can't resolve it. That's "localhost" (the phone itself) and bare Windows
+        computer names like "SERVER01" (Android doesn't resolve those); then the PC's IP."""
+        host = host_header.rsplit(":", 1)[0].strip("[]") if host_header else ""
+        if not host or "." not in host or host.startswith("127."):
+            return self.default_host()
+        return host
+
+    def _all_users(self) -> list[User]:
+        """People offered for pairing (hidden ones, e.g. shared PC logins, left out)."""
+        return self.users.users(self.recent_logins())
+
+    def recent_logins(self) -> list[str]:
+        try:
+            return self.orders.recent_users()
+        except Exception as exc:
+            log.warning("Could not load users from the database: %s", exc)
+            return []
+
+
+def _json(body: bytes | None) -> dict:
+    try:
+        payload = json.loads((body or b"").decode("utf-8"))
+    except (UnicodeDecodeError, ValueError):
+        raise InvalidScan("Invalid JSON") from None
+    if not isinstance(payload, dict):
+        raise InvalidScan("Body must be a JSON object")
+    return payload
