@@ -26,7 +26,13 @@ data class AppSettings(
     val desktopToken: String = "",
     val userLogin: String = "",
     val userName: String = "",
-)
+    // Set instead of the user on a shared device paired to a stock location (e.g. "2" / "Zürich").
+    val locationId: String = "",
+    val locationName: String = "",
+) {
+    /** Paired with a personal or a location code: scans go through the order list. */
+    val hasOrderScope: Boolean get() = userLogin.isNotBlank() || locationId.isNotBlank()
+}
 
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "settings")
 
@@ -51,6 +57,8 @@ class SettingsRepository(context: Context) {
         val desktopToken = stringPreferencesKey("desktop_token")
         val userLogin = stringPreferencesKey("user_login")
         val userName = stringPreferencesKey("user_name")
+        val locationId = stringPreferencesKey("location_id")
+        val locationName = stringPreferencesKey("location_name")
     }
 
     private fun read(p: Preferences): AppSettings {
@@ -64,6 +72,8 @@ class SettingsRepository(context: Context) {
             desktopToken = p[Keys.desktopToken] ?: d.desktopToken,
             userLogin = p[Keys.userLogin] ?: d.userLogin,
             userName = p[Keys.userName] ?: d.userName,
+            locationId = p[Keys.locationId] ?: d.locationId,
+            locationName = p[Keys.locationName] ?: d.locationName,
         )
     }
 
@@ -76,5 +86,7 @@ class SettingsRepository(context: Context) {
         p[Keys.desktopToken] = s.desktopToken.trim()
         p[Keys.userLogin] = s.userLogin.trim()
         p[Keys.userName] = s.userName.trim()
+        p[Keys.locationId] = s.locationId.trim()
+        p[Keys.locationName] = s.locationName.trim()
     }
 }

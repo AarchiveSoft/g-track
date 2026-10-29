@@ -9,6 +9,18 @@ object OrderJson {
         return List(array.length()) { i -> parseOrder(array.getJSONObject(i))}
     }
 
+    /** Orders plus the switchable locations (missing for shared/location phones → empty list). */
+    fun parsePage(body: String): OrderPage {
+        val locations = JSONObject(body).optJSONArray("availableLocations")
+        return OrderPage(
+            orders = parseOrders(body),
+            availableLocations = if (locations == null) emptyList() else List(locations.length()) { i ->
+                val loc = locations.getJSONObject(i)
+                LocationOption(loc.getString("id"), loc.getString("name"))
+            },
+        )
+    }
+
     fun parseOutcome(body: String): AssignOutcome {
         val json = JSONObject(body)
         return AssignOutcome(json.getString("status"),
@@ -26,9 +38,12 @@ object OrderJson {
         lastName = o.optString("lastName"),
         zip = o.optString("zip"),
         // isNull check first: on Android, optString turns a JSON null into the text "null".
-        invoiceDate = if (o.isNull("invoiceDate")) null else o.getString("invoiceDate"),
+        date = if (o.isNull("date")) null else o.getString("date"),
         shipping = o.optString("shipping"),
         trackingNumbers = o.getJSONArray("trackingNumbers").toStrings(),
+        // Optional: older G-Track Desktop versions don't send it.
+        locations = o.optJSONArray("locations")?.toStrings().orEmpty(),
+        documentType = o.optString("documentType"),
     )
 
     private fun JSONArray.toStrings(): List<String> = List(length()) { getString(it) }

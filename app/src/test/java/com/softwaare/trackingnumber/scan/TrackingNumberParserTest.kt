@@ -35,7 +35,14 @@ class TrackingNumberParserTest {
     @Test fun amazon() = assertParsed("TBA123456789012", "TBA123456789012", Carrier.AMAZON)
 
     @Test fun plainDigitsAreKeptButUnknown() =
-        assertParsed(" 12345678901234 ", "12345678901234", Carrier.UNKNOWN)
+        assertParsed(" 1234567890123 ", "1234567890123", Carrier.UNKNOWN)
+
+    @Test fun swissPost() = assertParsed("993710424210010235", "993710424210010235", Carrier.SWISS_POST)
+
+    @Test fun dpdPlainParcelNumber() = assertParsed("06085106201938", "06085106201938", Carrier.DPD)
+
+    @Test fun typedNumbersAreClassifiedToo() =
+        assertParsed("0608 5106 2019 38", "06085106201938", Carrier.DPD, lenient = true)
 
     @Test fun embeddedInUrl() =
         assertParsed("https://example.com/track?id=1Z999AA10123456784&x=1", "1Z999AA10123456784", Carrier.UPS)

@@ -61,4 +61,17 @@
     <string name="scan_already_in_order">Bereits in Auftrag %1$s</string>
     <string name="scan_saved_for_later">%1$s gespeichert – später zuordnen</string>
     <string name="orders_loading">Aufträge werden geladen...</string>
+    <string name="orders_empty">Keine aktuellen Aufträge</string>
+    <string name="orders_search_hint">Name, Auftrag oder PLZ suchen</string>
+    <string name="orders_retry">Erneut versuchen</string>
+    <string name="orders_tap_to_select">Auftrag antippen, um ihn auszuwählen</string>
+    <string name="orders_selected">Auftrag %1$s · %2$s</string>
+    <string name="order_number_and_zip">Auftrag %1$s · PLZ %2$s</string>
+    <string name="order_already_assigned">Bereits zugeordnet</string>
+    <string name="order_existing_numbers">%1$d Nr. vorhanden</string>
+    <string name="carrier_swiss_post">Post</string>
+    <string name="pairing_message_location">%1$s (%2$s) · gemeinsames Gerät %3$s</string>
+    <string name="settings_shared_device">Gemeinsames Gerät · Standort %1$s</string>
+    <string name="scope_mine">Meine Aufträge</string>
+    <string name="scope_location">Aufträge von %1$s</string>
 </resources>

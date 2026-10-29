@@ -61,7 +61,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.google.mlkit.vision.barcode.common.Barcode
 import com.softwaare.trackingnumber.R
-import com.softwaare.trackingnumber.orders.OrderSummary
 import com.softwaare.trackingnumber.scan.BarcodeAnalyzer
 import com.softwaare.trackingnumber.scan.Carrier
 import com.softwaare.trackingnumber.ui.asString
@@ -109,6 +108,22 @@ fun ScanScreen(
         if (state.candidate != null) toneGenerator?.startTone(ToneGenerator.TONE_PROP_BEEP, 150)
     }
 
+    // Paired with a personal code: pick the order full screen. The camera is released meanwhile.
+    state.candidate?.takeIf { it.orders != OrdersState.NotPaired }?.let { candidate ->
+        AssignScreen(
+            candidate = candidate,
+            snackbarHostState = snackbarHostState,
+            onSelect = viewModel::selectOrder,
+            onScopeChange = viewModel::selectScope,
+            onRetry = viewModel::retryOrders,
+            onAssign = viewModel::assign,
+            onAssignLater = viewModel::assignLater,
+            onClose = viewModel::dismiss,
+            modifier = modifier,
+        )
+        return
+    }
+
     Box(
         modifier
             .fillMaxSize()
@@ -141,15 +156,7 @@ fun ScanScreen(
             SnackbarHost(snackbarHostState)
             val candidate = state.candidate
             if (candidate != null) {
-                CandidateCard(
-                    candidate,
-                    onConfirm = viewModel::confirm,
-                    onSelectOrder = viewModel::selectOrder,
-                    onRetryOrders = viewModel::retryOrders,
-                    onAssign = viewModel::assign,
-                    onAssignLater = viewModel::assignLater,
-                    onDismiss = viewModel::dismiss
-                )
+                CandidateCard(candidate, onConfirm = viewModel::confirm, onDismiss = viewModel::dismiss)
             } else {
                 Row(
                     Modifier.fillMaxWidth(),
@@ -194,8 +201,13 @@ fun ScanScreen(
             text = {
                 val address = "${info.host}:${info.port}"
                 Text(
-                    if (info.userName.isBlank()) stringResource(R.string.pairing_message, info.pcName, address)
-                    else stringResource(R.string.pairing_message_user, info.pcName, address, info.userName)
+                    when {
+                        info.location.isNotBlank() ->
+                            stringResource(R.string.pairing_message_location, info.pcName, address, info.locationName)
+                        info.userName.isNotBlank() ->
+                            stringResource(R.string.pairing_message_user, info.pcName, address, info.userName)
+                        else -> stringResource(R.string.pairing_message, info.pcName, address)
+                    }
                 )
             },
             confirmButton = {
@@ -257,79 +269,58 @@ private fun AimingFrame(modifier: Modifier) {
     )
 }
 
+/** Number, carrier guess and duplicate warning; shared by the card and the assign screen. */
 @Composable
-private fun CandidateCard(
-    candidate: ScanCandidate,
-    onConfirm: () -> Unit,
-    onSelectOrder: (OrderSummary) -> Unit,
-    onRetryOrders: () -> Unit,
-    onAssign: () -> Unit,
-    onAssignLater: () -> Unit,
-    onDismiss: () -> Unit,
-) {
+internal fun ScanDetails(candidate: ScanCandidate) {
+    Column {
+        Text(
+            stringResource(R.string.scan_tracking_number_detected),
+            style = MaterialTheme.typography.labelLarge
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(
+            candidate.parsed.trackingNumber,
+            style = MaterialTheme.typography.headlineSmall,
+            fontFamily = FontFamily.Monospace,
+            fontWeight = FontWeight.Bold,
+        )
+        val carrier = candidate.parsed.carrier
+        val dispName = stringResource(carrier.displayName)
+        val carrierFormat = candidate.barcodeFormat
+
+        Text(
+            if (carrier == Carrier.UNKNOWN) stringResource(
+                R.string.scan_carrier_unknown,
+                carrierFormat
+            )
+            else stringResource(
+                R.string.scan_probably_carriername_and_format,
+                dispName,
+                carrierFormat
+            ),
+            style = MaterialTheme.typography.bodySmall,
+        )
+        candidate.previous?.let {
+            Spacer(Modifier.height(8.dp))
+            Text(
+                stringResource(
+                    R.string.scan_already_scanned_on_timestamp,
+                    formatTimestamp(it.scannedAt),
+                    it.status.name.lowercase()
+                ),
+                color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        }
+    }
+}
+
+/** Without a personal user: the original "Senden" card over the camera. */
+@Composable
+private fun CandidateCard(candidate: ScanCandidate, onConfirm: () -> Unit, onDismiss: () -> Unit) {
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp)) {
-            Text(
-                stringResource(R.string.scan_tracking_number_detected),
-                style = MaterialTheme.typography.labelLarge
-            )
-            Spacer(Modifier.height(4.dp))
-            Text(
-                candidate.parsed.trackingNumber,
-                style = MaterialTheme.typography.headlineSmall,
-                fontFamily = FontFamily.Monospace,
-                fontWeight = FontWeight.Bold,
-            )
-            val carrier = candidate.parsed.carrier
-            val dispName = stringResource(carrier.displayName)
-            val carrierFormat = candidate.barcodeFormat
-
-            Text(
-                if (carrier == Carrier.UNKNOWN) stringResource(
-                    R.string.scan_carrier_unknown,
-                    carrierFormat
-                )
-                else stringResource(
-                    R.string.scan_probably_carriername_and_format,
-                    dispName,
-                    carrierFormat
-                ),
-                style = MaterialTheme.typography.bodySmall,
-            )
-            candidate.previous?.let {
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    stringResource(
-                        R.string.scan_already_scanned_on_timestamp,
-                        formatTimestamp(it.scannedAt),
-                        it.status.name.lowercase()
-                    ),
-                    color = MaterialTheme.colorScheme.error,
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-            }
-            if (candidate.orders != OrdersState.NotPaired) {
-                // Paired with a personal code: pick an order, then assign.
-                Spacer(Modifier.height(12.dp))
-                OrderPicker(
-                    state = candidate.orders,
-                    selected = candidate.selected,
-                    onSelect = onSelectOrder,
-                    onRetry = onRetryOrders,
-                )
-                Spacer(Modifier.height(12.dp))
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-                ) {
-                    OutlinedButton(onClick = onDismiss) { Text(stringResource(R.string.scan_rescan)) }
-                    TextButton(onClick = onAssignLater) { Text(stringResource(R.string.scan_assign_later)) }
-                    Button(onClick = onAssign, enabled = candidate.selected != null && !candidate.assigning) {
-                        Text(stringResource(R.string.scan_assign))
-                    }
-                }
-                return@Column
-            }
+            ScanDetails(candidate)
             Spacer(Modifier.height(12.dp))
             Row(
                 Modifier.fillMaxWidth(),

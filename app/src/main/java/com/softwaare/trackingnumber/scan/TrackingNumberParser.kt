@@ -8,6 +8,7 @@ import com.softwaare.trackingnumber.R
  * many carriers use plain digit runs that cannot be told apart, those stay [UNKNOWN].
  */
 enum class Carrier(@param:StringRes val displayName: Int) {
+    SWISS_POST(R.string.carrier_swiss_post),
     UPS(R.string.carrier_ups),
     DHL(R.string.carrier_dhl),
     DPD(R.string.carrier_dpd),
@@ -48,6 +49,12 @@ object TrackingNumberParser {
     private val USPS_420 = Regex("^420(?:\\d{5}|\\d{9})(9[1-5]\\d{20})$")
 
     private val classifiers: List<Pair<Carrier, Regex>> = listOf(
+        // Our two real carriers first. Same rules as G-Track Desktop (gtrack/carriers.py), which uses
+        // them later for tracking links in customer notifications.
+        // Swiss Post parcels: 18 digits starting with 99 (ours start with 9937).
+        Carrier.SWISS_POST to Regex("^99\\d{16}$"),
+        // DPD parcel number: 14 digits (the long DPD label barcode is handled by DPD_LABEL above).
+        Carrier.DPD to Regex("^\\d{14}$"),
         Carrier.UPS to Regex("^1Z[0-9A-Z]{16}$"),
         Carrier.DHL to Regex("^(JJD\\d{18,20}|JVGL\\d{9,20}|00340434\\d{12})$"),
         Carrier.AMAZON to Regex("^TBA\\d{12}$"),

@@ -60,7 +60,7 @@ class SettingsViewModel(
         _busy.value = true
         viewModelScope.launch {
             _status.value = when (val result = orderClient.recentOrders(draft)) {
-                is OrderResult.Ok -> UiText.Res(R.string.orders_loaded, result.value.size)
+                is OrderResult.Ok -> UiText.Res(R.string.orders_loaded, result.value.orders.size)
                 is OrderResult.Error -> result.message
             }
             _busy.value = false

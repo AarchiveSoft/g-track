@@ -70,4 +70,17 @@
     <string name="scan_already_in_order">Already in order %1$s</string>
     <string name="scan_saved_for_later">%1$s saved – assign later</string>
     <string name="orders_loading">Loading orders...</string>
+    <string name="orders_empty">No recent orders</string>
+    <string name="orders_search_hint">Search name, order or postcode</string>
+    <string name="orders_retry">Try again</string>
+    <string name="orders_tap_to_select">Tap an order to select it</string>
+    <string name="orders_selected">Order %1$s · %2$s</string>
+    <string name="order_number_and_zip">Order %1$s · ZIP %2$s</string>
+    <string name="order_already_assigned">Already assigned</string>
+    <string name="order_existing_numbers">%1$d no. present</string>
+    <string name="carrier_swiss_post">Swiss Post</string>
+    <string name="pairing_message_location">%1$s (%2$s) · shared device %3$s</string>
+    <string name="settings_shared_device">Shared device · location %1$s</string>
+    <string name="scope_mine">My Orders</string>
+    <string name="scope_location">Orders from %1$s</string>
 </resources>

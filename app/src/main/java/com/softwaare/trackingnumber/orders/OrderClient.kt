@@ -16,14 +16,17 @@ import java.io.IOException
 
 class OrderClient(private val client: OkHttpClient) {
 
-    suspend fun recentOrders(settings: AppSettings, search: String = ""):
-            OrderResult<List<OrderSummary>> {
-        if (settings.userLogin.isBlank()) return OrderResult.Error(UiText.Res(R.string.orders_no_user))
+    /** @param location null = the token's own scope; an id = that stock location (personal phones only). */
+    suspend fun recentOrders(settings: AppSettings, search: String = "", location: String? = null):
+            OrderResult<OrderPage> {
+        // The token decides whose orders the server returns; we only check that it's a scoped one.
+        if (!settings.hasOrderScope) return OrderResult.Error(UiText.Res(R.string.orders_no_user))
         val url = baseUrl(settings).newBuilder()
             .addPathSegment("orders")
             .apply { if (search.isNotBlank()) addQueryParameter("q", search) }
+            .apply { if (location != null) addQueryParameter("location", location) }
             .build()
-        return execute(Request.Builder().url(url).get(), settings, OrderJson::parseOrders)
+        return execute(Request.Builder().url(url).get(), settings, OrderJson::parsePage)
     }
 
     suspend fun assign(settings: AppSettings, order: OrderSummary, trackingNumber: String) =

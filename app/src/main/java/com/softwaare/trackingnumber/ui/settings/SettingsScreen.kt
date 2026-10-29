@@ -88,11 +88,14 @@ fun SettingsScreen(
             Section(stringResource(R.string.settings_desktop_receiver_tried_first))
             // Set by scanning a personal QR code; not editable because the token belongs to that user.
             Text(
-                if (draft.userName.isBlank()) stringResource(R.string.settings_no_user)
-                else stringResource(R.string.settings_signed_in_as, draft.userName),
+                when {
+                    draft.locationId.isNotBlank() -> stringResource(R.string.settings_shared_device, draft.locationName)
+                    draft.userName.isNotBlank() -> stringResource(R.string.settings_signed_in_as, draft.userName)
+                    else -> stringResource(R.string.settings_no_user)
+                },
                 style = MaterialTheme.typography.bodyMedium,
-                color = if (draft.userName.isBlank()) MaterialTheme.colorScheme.error
-                else MaterialTheme.colorScheme.onSurfaceVariant,
+                color = if (draft.hasOrderScope) MaterialTheme.colorScheme.onSurfaceVariant
+                else MaterialTheme.colorScheme.error,
             )
             SwitchSetting(
                 stringResource(R.string.settings_send_to_desktop),

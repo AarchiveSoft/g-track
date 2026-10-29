@@ -11,6 +11,7 @@ import com.softwaare.trackingnumber.TrackingApp
 import com.softwaare.trackingnumber.data.ScanEntity
 import com.softwaare.trackingnumber.data.ScanRepository
 import com.softwaare.trackingnumber.delivery.DeliveryScheduler
+import com.softwaare.trackingnumber.orders.LocationOption
 import com.softwaare.trackingnumber.orders.OrderClient
 import com.softwaare.trackingnumber.orders.OrderResult
 import com.softwaare.trackingnumber.orders.OrderSummary
@@ -46,6 +47,10 @@ data class ScanCandidate(
     val selected: OrderSummary? = null,
     /** True while the assignment request is running (disables the button). */
     val assigning: Boolean = false,
+    /** Which list is shown: null = "Meine Aufträge", otherwise that stock location's orders. */
+    val scopeLocation: LocationOption? = null,
+    /** Locations this phone may switch to; empty on shared (location-paired) phones → no chips. */
+    val availableLocations: List<LocationOption> = emptyList(),
 )
 
 data class ScanUiState(
@@ -119,7 +124,16 @@ class ScanViewModel(
     fun retryOrders() {
         val candidate = _uiState.value.candidate ?: return
         updateCandidate { it.copy(orders = OrdersState.Loading) }
-        viewModelScope.launch { loadOrders(candidate.parsed.trackingNumber) }
+        viewModelScope.launch { loadOrders(candidate.parsed.trackingNumber, candidate.scopeLocation?.id) }
+    }
+
+    /** The chips: null = my orders, otherwise a stock location's orders (e.g. saved for a colleague). */
+    fun selectScope(location: LocationOption?) {
+        val candidate = _uiState.value.candidate ?: return
+        if (candidate.scopeLocation == location) return
+        // A selection from the other list would be confusing (and possibly invisible), so drop it.
+        updateCandidate { it.copy(scopeLocation = location, orders = OrdersState.Loading, selected = null) }
+        viewModelScope.launch { loadOrders(candidate.parsed.trackingNumber, location?.id) }
     }
 
     /** Writes the tracking number into the selected order (via G-Track Desktop). */
@@ -181,8 +195,8 @@ class ScanViewModel(
         val current = settings.current()
         val candidate = ScanCandidate(parsed, format, scans.latestFor(parsed.trackingNumber))
         when {
-            // Personal user paired: always show the card, the user has to pick an order.
-            current.userLogin.isNotBlank() -> {
+            // Paired with a personal or location code: always show the list, an order has to be picked.
+            current.hasOrderScope -> {
                 _uiState.update { it.copy(candidate = candidate.copy(orders = OrdersState.Loading)) }
                 loadOrders(parsed.trackingNumber)
             }
@@ -191,13 +205,19 @@ class ScanViewModel(
         }
     }
 
-    private suspend fun loadOrders(trackingNumber: String) {
-        val orders = when (val result = orderClient.recentOrders(settings.current())) {
-            is OrderResult.Ok -> OrdersState.Loaded(result.value)
-            is OrderResult.Error -> OrdersState.Failed(result.message)
+    private suspend fun loadOrders(trackingNumber: String, location: String? = null) {
+        val result = orderClient.recentOrders(settings.current(), location = location)
+        // The user may have dismissed the card, scanned another number or switched the chips while we waited.
+        updateCandidate(trackingNumber) { candidate ->
+            if (candidate.scopeLocation?.id != location) return@updateCandidate candidate
+            when (result) {
+                is OrderResult.Ok -> candidate.copy(
+                    orders = OrdersState.Loaded(result.value.orders),
+                    availableLocations = result.value.availableLocations.ifEmpty { candidate.availableLocations },
+                )
+                is OrderResult.Error -> candidate.copy(orders = OrdersState.Failed(result.message))
+            }
         }
-        // The user may have dismissed the card (or scanned another number) while we waited.
-        updateCandidate(trackingNumber) { it.copy(orders = orders) }
     }
 
     private suspend fun submit(
@@ -229,8 +249,11 @@ class ScanViewModel(
                     desktopHost = pairing.host,
                     desktopPort = pairing.port,
                     desktopToken = pairing.token,
+                    // A code sets either a user or a location; the other is cleared.
                     userLogin = pairing.user,
-                    userName = pairing.userName
+                    userName = pairing.userName,
+                    locationId = pairing.location,
+                    locationName = pairing.locationName,
                 )
             )
             scheduler.enqueue()

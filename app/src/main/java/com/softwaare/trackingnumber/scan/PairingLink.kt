@@ -2,7 +2,17 @@ package com.softwaare.trackingnumber.scan
 
 import java.net.URLDecoder
 
-data class PairingInfo(val host: String, val port: Int, val token: String, val pcName: String, val user: String = "", val userName:String = "")
+data class PairingInfo(
+    val host: String,
+    val port: Int,
+    val token: String,
+    val pcName: String,
+    val user: String = "",
+    val userName: String = "",
+    /** Shared-device code for a stock location (instead of a user). */
+    val location: String = "",
+    val locationName: String = "",
+)
 
 object PairingLink {
     private const val PREFIX = "gtrack://pair?"
@@ -20,6 +30,10 @@ object PairingLink {
         val user = params["user"].orEmpty()
         val userName = params["userName"].orEmpty().ifBlank { user }
         if (host.isBlank() || port !in 1..65535 || !TOKEN.matches(token)) return null
-        return PairingInfo(host, port, token, params["name"].orEmpty().ifBlank { host }, user, userName)
+        val location = params["location"].orEmpty()
+        val locationName = params["locationName"].orEmpty().ifBlank { location }
+        return PairingInfo(
+            host, port, token, params["name"].orEmpty().ifBlank { host }, user, userName, location, locationName,
+        )
     }
 }
