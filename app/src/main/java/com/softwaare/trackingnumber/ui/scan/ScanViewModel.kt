@@ -11,6 +11,9 @@ import com.softwaare.trackingnumber.TrackingApp
 import com.softwaare.trackingnumber.data.ScanEntity
 import com.softwaare.trackingnumber.data.ScanRepository
 import com.softwaare.trackingnumber.delivery.DeliveryScheduler
+import com.softwaare.trackingnumber.orders.OrderClient
+import com.softwaare.trackingnumber.orders.OrderResult
+import com.softwaare.trackingnumber.orders.OrderSummary
 import com.softwaare.trackingnumber.scan.PairingInfo
 import com.softwaare.trackingnumber.scan.PairingLink
 import com.softwaare.trackingnumber.scan.ParsedTrackingNumber
@@ -25,11 +28,24 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.util.concurrent.atomic.AtomicBoolean
 
+/** The order list shown on the scan card. */
+sealed interface OrdersState {
+    /** No personal user paired: the card keeps the old "Senden" flow. */
+    data object NotPaired : OrdersState
+    data object Loading : OrdersState
+    data class Loaded(val orders: List<OrderSummary>) : OrdersState
+    data class Failed(val message: UiText) : OrdersState
+}
+
 data class ScanCandidate(
     val parsed: ParsedTrackingNumber,
     val barcodeFormat: String,
     /** Most recent earlier scan of the same number, if any (duplicate warning). */
     val previous: ScanEntity?,
+    val orders: OrdersState = OrdersState.NotPaired,
+    val selected: OrderSummary? = null,
+    /** True while the assignment request is running (disables the button). */
+    val assigning: Boolean = false,
 )
 
 data class ScanUiState(
@@ -44,6 +60,7 @@ class ScanViewModel(
     private val scans: ScanRepository,
     private val settings: SettingsRepository,
     private val scheduler: DeliveryScheduler,
+    private val orderClient: OrderClient,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(ScanUiState())
@@ -94,6 +111,56 @@ class ScanViewModel(
         viewModelScope.launch { submit(candidate) }
     }
 
+    /** Tapping an order selects it; tapping it again deselects. */
+    fun selectOrder(order: OrderSummary) = updateCandidate { candidate ->
+        candidate.copy(selected = if (candidate.selected == order) null else order)
+    }
+
+    fun retryOrders() {
+        val candidate = _uiState.value.candidate ?: return
+        updateCandidate { it.copy(orders = OrdersState.Loading) }
+        viewModelScope.launch { loadOrders(candidate.parsed.trackingNumber) }
+    }
+
+    /** Writes the tracking number into the selected order (via G-Track Desktop). */
+    fun assign() {
+        val candidate = _uiState.value.candidate ?: return
+        val order = candidate.selected ?: return
+        if (candidate.assigning) return
+        updateCandidate { it.copy(assigning = true) }
+        viewModelScope.launch {
+            val number = candidate.parsed.trackingNumber
+            when (val result = orderClient.assign(settings.current(), order, number)) {
+                is OrderResult.Ok -> {
+                    // Also keep the scan locally (History) and log it on the PC, as before.
+                    scans.add(candidate.parsed, candidate.barcodeFormat)
+                    scheduler.enqueue()
+                    rememberHandled(number)
+                    val outcome = result.value
+                    val message = when {
+                        outcome.status == "already" -> UiText.Res(R.string.scan_already_in_order, order.orderNumber)
+                        outcome.dryRun -> UiText.Res(R.string.scan_assigned_test, order.orderNumber)
+                        else -> UiText.Res(R.string.scan_assigned, number, order.orderNumber, order.displayName)
+                    }
+                    _uiState.update { it.copy(candidate = null, message = message) }
+                }
+                // Keep the card open so the user can retry or choose "Später".
+                is OrderResult.Error -> {
+                    updateCandidate { it.copy(assigning = false) }
+                    _uiState.update { it.copy(message = result.message) }
+                }
+            }
+        }
+    }
+
+    /** Server unreachable or order not in the list: keep the scan and assign it later. */
+    fun assignLater() {
+        val candidate = _uiState.value.candidate ?: return
+        viewModelScope.launch {
+            submit(candidate, UiText.Res(R.string.scan_saved_for_later, candidate.parsed.trackingNumber))
+        }
+    }
+
     fun dismiss() {
         _uiState.value.candidate?.let { rememberHandled(it.parsed.trackingNumber) }
         _uiState.update { it.copy(candidate = null) }
@@ -111,21 +178,46 @@ class ScanViewModel(
             System.currentTimeMillis() - lastHandledAt < SAME_CODE_COOLDOWN_MS
         ) return
 
+        val current = settings.current()
         val candidate = ScanCandidate(parsed, format, scans.latestFor(parsed.trackingNumber))
-        if (!settings.current().confirmBeforeSending && candidate.previous == null) {
-            submit(candidate)
-        } else {
-            _uiState.update { it.copy(candidate = candidate) }
+        when {
+            // Personal user paired: always show the card, the user has to pick an order.
+            current.userLogin.isNotBlank() -> {
+                _uiState.update { it.copy(candidate = candidate.copy(orders = OrdersState.Loading)) }
+                loadOrders(parsed.trackingNumber)
+            }
+            !current.confirmBeforeSending && candidate.previous == null -> submit(candidate)
+            else -> _uiState.update { it.copy(candidate = candidate) }
         }
     }
 
-    private suspend fun submit(candidate: ScanCandidate) {
+    private suspend fun loadOrders(trackingNumber: String) {
+        val orders = when (val result = orderClient.recentOrders(settings.current())) {
+            is OrderResult.Ok -> OrdersState.Loaded(result.value)
+            is OrderResult.Error -> OrdersState.Failed(result.message)
+        }
+        // The user may have dismissed the card (or scanned another number) while we waited.
+        updateCandidate(trackingNumber) { it.copy(orders = orders) }
+    }
+
+    private suspend fun submit(
+        candidate: ScanCandidate,
+        message: UiText = UiText.Res(R.string.scan_queued, candidate.parsed.trackingNumber),
+    ) {
         scans.add(candidate.parsed, candidate.barcodeFormat)
         scheduler.enqueue()
         rememberHandled(candidate.parsed.trackingNumber)
-        _uiState.update {
-            it.copy(candidate = null, message = UiText.Res(R.string.scan_queued, candidate.parsed.trackingNumber))
-        }
+        _uiState.update { it.copy(candidate = null, message = message) }
+    }
+
+    /** Changes the open card, but only if it still shows [trackingNumber] (default: whatever is open). */
+    private fun updateCandidate(
+        trackingNumber: String? = null,
+        change: (ScanCandidate) -> ScanCandidate,
+    ) = _uiState.update { state ->
+        val candidate = state.candidate
+        if (candidate == null || (trackingNumber != null && candidate.parsed.trackingNumber != trackingNumber)) state
+        else state.copy(candidate = change(candidate))
     }
 
     fun confirmPairing() {
@@ -161,7 +253,10 @@ class ScanViewModel(
         val Factory = viewModelFactory {
             initializer {
                 val container = (this[APPLICATION_KEY] as TrackingApp).container
-                ScanViewModel(container.scanRepository, container.settingsRepository, container.deliveryScheduler)
+                ScanViewModel(
+                    container.scanRepository, container.settingsRepository, container.deliveryScheduler,
+                    container.orderClient,
+                )
             }
         }
     }

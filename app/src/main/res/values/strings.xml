@@ -63,4 +63,11 @@
     <string name="orders_bad_response">Unexpected Answer</string>
     <string name="orders_loaded">%1$d orders loaded</string>
     <string name="settings_test_orders">Load orders (test)</string>
+    <string name="scan_assign">Assign</string>
+    <string name="scan_assign_later">Later</string>
+    <string name="scan_assigned">%1$s → order %2$s (%3$s)</string>
+    <string name="scan_assigned_test">Test mode: would be added to order %1$s</string>
+    <string name="scan_already_in_order">Already in order %1$s</string>
+    <string name="scan_saved_for_later">%1$s saved – assign later</string>
+    <string name="orders_loading">Loading orders...</string>
 </resources>

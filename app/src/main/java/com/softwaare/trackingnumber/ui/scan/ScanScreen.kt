@@ -61,6 +61,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.google.mlkit.vision.barcode.common.Barcode
 import com.softwaare.trackingnumber.R
+import com.softwaare.trackingnumber.orders.OrderSummary
 import com.softwaare.trackingnumber.scan.BarcodeAnalyzer
 import com.softwaare.trackingnumber.scan.Carrier
 import com.softwaare.trackingnumber.ui.asString
@@ -143,6 +144,10 @@ fun ScanScreen(
                 CandidateCard(
                     candidate,
                     onConfirm = viewModel::confirm,
+                    onSelectOrder = viewModel::selectOrder,
+                    onRetryOrders = viewModel::retryOrders,
+                    onAssign = viewModel::assign,
+                    onAssignLater = viewModel::assignLater,
                     onDismiss = viewModel::dismiss
                 )
             } else {
@@ -253,7 +258,15 @@ private fun AimingFrame(modifier: Modifier) {
 }
 
 @Composable
-private fun CandidateCard(candidate: ScanCandidate, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+private fun CandidateCard(
+    candidate: ScanCandidate,
+    onConfirm: () -> Unit,
+    onSelectOrder: (OrderSummary) -> Unit,
+    onRetryOrders: () -> Unit,
+    onAssign: () -> Unit,
+    onAssignLater: () -> Unit,
+    onDismiss: () -> Unit,
+) {
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp)) {
             Text(
@@ -294,6 +307,28 @@ private fun CandidateCard(candidate: ScanCandidate, onConfirm: () -> Unit, onDis
                     color = MaterialTheme.colorScheme.error,
                     style = MaterialTheme.typography.bodyMedium,
                 )
+            }
+            if (candidate.orders != OrdersState.NotPaired) {
+                // Paired with a personal code: pick an order, then assign.
+                Spacer(Modifier.height(12.dp))
+                OrderPicker(
+                    state = candidate.orders,
+                    selected = candidate.selected,
+                    onSelect = onSelectOrder,
+                    onRetry = onRetryOrders,
+                )
+                Spacer(Modifier.height(12.dp))
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                ) {
+                    OutlinedButton(onClick = onDismiss) { Text(stringResource(R.string.scan_rescan)) }
+                    TextButton(onClick = onAssignLater) { Text(stringResource(R.string.scan_assign_later)) }
+                    Button(onClick = onAssign, enabled = candidate.selected != null && !candidate.assigning) {
+                        Text(stringResource(R.string.scan_assign))
+                    }
+                }
+                return@Column
             }
             Spacer(Modifier.height(12.dp))
             Row(

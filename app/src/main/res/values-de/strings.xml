@@ -54,4 +54,11 @@
     <string name="orders_bad_response">Ungültige Antwort</string>
     <string name="orders_loaded">%1$d Aufträge geladen</string>
     <string name="settings_test_orders">Aufträge laden (Test)</string>
+    <string name="scan_assign">Zuordnen</string>
+    <string name="scan_assign_later">Später</string>
+    <string name="scan_assigned">%1$s → Auftrag %2$s (%3$s)</string>
+    <string name="scan_assigned_test">Testmodus: würde Auftrag %1$s zugeordnet</string>
+    <string name="scan_already_in_order">Bereits in Auftrag %1$s</string>
+    <string name="scan_saved_for_later">%1$s gespeichert – später zuordnen</string>
+    <string name="orders_loading">Aufträge werden geladen...</string>
 </resources>
