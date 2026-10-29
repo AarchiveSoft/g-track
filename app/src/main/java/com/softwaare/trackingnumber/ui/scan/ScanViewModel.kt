@@ -11,6 +11,8 @@ import com.softwaare.trackingnumber.TrackingApp
 import com.softwaare.trackingnumber.data.ScanEntity
 import com.softwaare.trackingnumber.data.ScanRepository
 import com.softwaare.trackingnumber.delivery.DeliveryScheduler
+import com.softwaare.trackingnumber.scan.PairingInfo
+import com.softwaare.trackingnumber.scan.PairingLink
 import com.softwaare.trackingnumber.scan.ParsedTrackingNumber
 import com.softwaare.trackingnumber.scan.TrackingNumberParser
 import com.softwaare.trackingnumber.scan.barcodeFormatName
@@ -35,6 +37,7 @@ data class ScanUiState(
     val showManualEntry: Boolean = false,
     val torchOn: Boolean = false,
     val message: UiText? = null,
+    val pairing: PairingInfo? = null,
 )
 
 class ScanViewModel(
@@ -55,7 +58,13 @@ class ScanViewModel(
     /** Called from the camera analysis thread for every frame that contains barcodes. */
     fun onBarcodesDetected(barcodes: List<Barcode>) {
         val state = _uiState.value
-        if (state.candidate != null || state.showManualEntry) return
+        if (state.candidate != null || state.showManualEntry || state.pairing != null) return
+
+        barcodes.firstNotNullOfOrNull { it.rawValue?.let(PairingLink::parse) }?.let{
+            info ->
+            _uiState.update { it.copy(pairing = info) }
+            return
+        }
 
         val (barcode, parsed) = barcodes.firstNotNullOfOrNull { barcode ->
             barcode.rawValue?.let(TrackingNumberParser::parse)?.let { barcode to it }
@@ -118,6 +127,28 @@ class ScanViewModel(
             it.copy(candidate = null, message = UiText.Res(R.string.scan_queued, candidate.parsed.trackingNumber))
         }
     }
+
+    fun confirmPairing() {
+        val pairing = _uiState.value.pairing ?: return
+        viewModelScope.launch {
+            settings.save(
+                settings.current().copy(
+                    desktopEnabled = true,
+                    desktopHost = pairing.host,
+                    desktopPort = pairing.port,
+                    desktopToken = pairing.token,
+                    userLogin = pairing.user,
+                    userName = pairing.userName
+                )
+            )
+            scheduler.enqueue()
+            _uiState.update {
+                it.copy(pairing = null, message = UiText.Res(R.string.scan_paired, pairing.pcName))
+            }
+        }
+    }
+
+    fun dismissPairing() = _uiState.update { it.copy(pairing = null) }
 
     private fun rememberHandled(number: String) {
         lastHandledNumber = number

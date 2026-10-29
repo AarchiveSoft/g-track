@@ -5,7 +5,7 @@ import com.softwaare.trackingnumber.settings.SettingsRepository
 
 /**
  * Works through the outbox: every pending scan is offered to the configured channels in priority
- * order (database → desktop → email) until one accepts it.
+ * order (database → desktop) until one accepts it.
  */
 class DeliveryCoordinator(
     private val scans: ScanRepository,

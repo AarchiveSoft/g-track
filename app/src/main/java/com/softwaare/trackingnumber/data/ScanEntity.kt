@@ -10,7 +10,7 @@ enum class DeliveryStatus { PENDING, DELIVERED, FAILED }
 
 /**
  * One scanned tracking number. The phone keeps every scan locally so nothing is lost while the
- * desktop/email/database targets are unreachable; [DeliveryStatus.PENDING] rows are the outbox.
+ * desktop/database targets are unreachable; [DeliveryStatus.PENDING] rows are the outbox.
  */
 @Entity(
     tableName = "scans",

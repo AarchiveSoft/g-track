@@ -12,7 +12,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -37,17 +36,22 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.softwaare.trackingnumber.R
-import com.softwaare.trackingnumber.settings.SmtpSecurity
 import com.softwaare.trackingnumber.ui.asString
 
 @Composable
-fun SettingsScreen(modifier: Modifier = Modifier, viewModel: SettingsViewModel = viewModel(factory = SettingsViewModel.Factory)) {
+fun SettingsScreen(
+    modifier: Modifier = Modifier,
+    viewModel: SettingsViewModel = viewModel(factory = SettingsViewModel.Factory)
+) {
     val saved by viewModel.saved.collectAsStateWithLifecycle()
     val status by viewModel.status.collectAsStateWithLifecycle()
     val busy by viewModel.busy.collectAsStateWithLifecycle()
 
     val loaded = saved ?: run {
-        Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+        Box(
+            modifier.fillMaxSize(),
+            contentAlignment = Alignment.Center
+        ) { CircularProgressIndicator() }
         return
     }
     var draft by remember(loaded) { mutableStateOf(loaded) }
@@ -70,48 +74,51 @@ fun SettingsScreen(modifier: Modifier = Modifier, viewModel: SettingsViewModel =
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Section(stringResource(R.string.settings_general))
-            TextSetting(stringResource(R.string.settings_device_name_blank_phone_model), draft.deviceName) { draft = draft.copy(deviceName = it) }
-            SwitchSetting(stringResource(R.string.settings_confirm_each_scan_before_sending), draft.confirmBeforeSending) {
+            TextSetting(
+                stringResource(R.string.settings_device_name_blank_phone_model),
+                draft.deviceName
+            ) { draft = draft.copy(deviceName = it) }
+            SwitchSetting(
+                stringResource(R.string.settings_confirm_each_scan_before_sending),
+                draft.confirmBeforeSending
+            ) {
                 draft = draft.copy(confirmBeforeSending = it)
             }
 
             Section(stringResource(R.string.settings_desktop_receiver_tried_first))
-            SwitchSetting(stringResource(R.string.settings_send_to_desktop), draft.desktopEnabled) { draft = draft.copy(desktopEnabled = it) }
-            TextSetting(stringResource(R.string.settings_pc_address_ip_or_hostname), draft.desktopHost, KeyboardType.Uri) {
+            // Set by scanning a personal QR code; not editable because the token belongs to that user.
+            Text(
+                if (draft.userName.isBlank()) stringResource(R.string.settings_no_user)
+                else stringResource(R.string.settings_signed_in_as, draft.userName),
+                style = MaterialTheme.typography.bodyMedium,
+                color = if (draft.userName.isBlank()) MaterialTheme.colorScheme.error
+                else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            SwitchSetting(
+                stringResource(R.string.settings_send_to_desktop),
+                draft.desktopEnabled
+            ) { draft = draft.copy(desktopEnabled = it) }
+            TextSetting(
+                stringResource(R.string.settings_pc_address_ip_or_hostname),
+                draft.desktopHost,
+                KeyboardType.Uri
+            ) {
                 draft = draft.copy(desktopHost = it)
             }
             PortSetting(draft.desktopPort) { draft = draft.copy(desktopPort = it) }
-            TextSetting(stringResource(R.string.settings_token_shown_by_the_receiver_script), draft.desktopToken) { draft = draft.copy(desktopToken = it) }
-            OutlinedButton(onClick = { viewModel.testDesktop(draft) }, enabled = !busy) { Text(
-                stringResource(R.string.settings_test_connection)
-            ) }
-
-            Section(stringResource(R.string.settings_email_fallback))
-            SwitchSetting(stringResource(R.string.settings_send_by_email_if_desktop_is_unreachable), draft.emailEnabled) {
-                draft = draft.copy(emailEnabled = it)
+            TextSetting(
+                stringResource(R.string.settings_token_shown_by_the_receiver_script),
+                draft.desktopToken
+            ) { draft = draft.copy(desktopToken = it) }
+            OutlinedButton(onClick = { viewModel.testDesktop(draft) }, enabled = !busy) {
+                Text(
+                    stringResource(R.string.settings_test_connection)
+                )
             }
-            TextSetting(stringResource(R.string.settings_send_to), draft.emailTo, KeyboardType.Email) { draft = draft.copy(emailTo = it) }
-            TextSetting(stringResource(R.string.settings_smtp_server), draft.smtpHost, KeyboardType.Uri) { draft = draft.copy(smtpHost = it) }
-            PortSetting(draft.smtpPort) { draft = draft.copy(smtpPort = it) }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SmtpSecurity.entries.forEach { option ->
-                    FilterChip(
-                        selected = draft.smtpSecurity == option,
-                        onClick = { draft = draft.copy(smtpSecurity = option) },
-                        label = { Text(option.name) },
-                    )
-                }
+            // Temporary (step 2): replaced by the real order list in step 3.
+            OutlinedButton(onClick = { viewModel.testOrders(draft) }, enabled = !busy) {
+                Text(stringResource(R.string.settings_test_orders))
             }
-            TextSetting(stringResource(R.string.settings_smtp_user), draft.smtpUser, KeyboardType.Email) { draft = draft.copy(smtpUser = it) }
-            TextSetting(stringResource(R.string.settings_smtp_password), draft.smtpPassword, KeyboardType.Password, isPassword = true) {
-                draft = draft.copy(smtpPassword = it)
-            }
-            TextSetting(stringResource(R.string.settings_sender_address_blank_smtp_user), draft.emailFrom, KeyboardType.Email) {
-                draft = draft.copy(emailFrom = it)
-            }
-            OutlinedButton(onClick = { viewModel.testEmail(draft) }, enabled = !busy) { Text(
-                stringResource(R.string.settings_send_test_email)
-            ) }
 
             HorizontalDivider()
             Button(
@@ -126,7 +133,11 @@ fun SettingsScreen(modifier: Modifier = Modifier, viewModel: SettingsViewModel =
 
 @Composable
 private fun Section(title: String) {
-    Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 12.dp))
+    Text(
+        title,
+        style = MaterialTheme.typography.titleMedium,
+        modifier = Modifier.padding(top = 12.dp)
+    )
 }
 
 @Composable

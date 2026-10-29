@@ -45,19 +45,22 @@
     <string name="settings_pc_address_ip_or_hostname">PC address (IP or hostname)</string>
     <string name="settings_token_shown_by_the_receiver_script">Token (shown by the receiver script)</string>
     <string name="settings_test_connection">Test connection</string>
-    <string name="settings_email_fallback">Email (fallback)</string>
-    <string name="settings_send_by_email_if_desktop_is_unreachable">Send by email if desktop is unreachable</string>
-    <string name="settings_send_to">Send to</string>
-    <string name="settings_smtp_server">SMTP server</string>
-    <string name="settings_smtp_user">SMTP user</string>
-    <string name="settings_smtp_password">SMTP password</string>
-    <string name="settings_sender_address_blank_smtp_user">Sender address (blank = SMTP user)</string>
-    <string name="settings_send_test_email">Send test email</string>
     <string name="settings_port" translatable="false">Port</string>
     <string name="settings_save">Save</string>
     <string name="scan_queued">Queued %1$s</string>
     <string name="settings_saved">Saved</string>
     <string name="settings_desktop_test_ok">Desktop test OK</string>
-    <string name="settings_email_test_ok">Email test OK</string>
-    <string name="settings_email_incomplete">SMTP server, sender and recipient are required</string>
+    <string name="scan_paired">Connected to %1$s</string>
+    <string name="pairing_title">Connect to PC?</string>
+    <string name="pairing_message" translatable="false">%1$s (%2$s)</string>
+    <string name="pairing_connect">Connect</string>
+    <string name="pairing_message_user">%1$s (%2$s) · as %3$s</string>
+    <string name="settings_signed_in_as">Signed in as %1$s</string>
+    <string name="settings_no_user">No user – scan your personal QR code</string>
+    <string name="orders_no_user">User not set</string>
+    <string name="orders_token_invalid">Token invalid - Rescan QR Code</string>
+    <string name="orders_unreachable">Server not available</string>
+    <string name="orders_bad_response">Unexpected Answer</string>
+    <string name="orders_loaded">%1$d orders loaded</string>
+    <string name="settings_test_orders">Load orders (test)</string>
 </resources>

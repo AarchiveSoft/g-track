@@ -182,6 +182,25 @@ fun ScanScreen(
             onDismiss = { viewModel.setManualEntryVisible(false) },
         )
     }
+    state.pairing?.let { info ->
+        AlertDialog(
+            onDismissRequest = viewModel::dismissPairing,
+            title = { Text(stringResource(R.string.pairing_title)) },
+            text = {
+                val address = "${info.host}:${info.port}"
+                Text(
+                    if (info.userName.isBlank()) stringResource(R.string.pairing_message, info.pcName, address)
+                    else stringResource(R.string.pairing_message_user, info.pcName, address, info.userName)
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = viewModel::confirmPairing) { Text(stringResource(R.string.pairing_connect)) }
+            },
+            dismissButton = {
+                TextButton(onClick = viewModel::dismissPairing) { Text(stringResource(R.string.scan_cancel)) }
+            },
+        )
+    }
 }
 
 @Composable

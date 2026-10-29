@@ -36,19 +36,22 @@
     <string name="settings_desktop_receiver_tried_first">PC-Empfänger (wird zuerst versucht)</string>
     <string name="settings_send_to_desktop">An PC senden</string>
     <string name="settings_pc_address_ip_or_hostname">PC-Adresse (IP oder Hostname)</string>
-    <string name="settings_token_shown_by_the_receiver_script">Token (wird vom Empfänger-Skript angezeigt)</string>
+    <string name="settings_token_shown_by_the_receiver_script">Token (wird in G-Track Desktop angezeigt)</string>
     <string name="settings_test_connection">Verbindung testen</string>
-    <string name="settings_email_fallback">E-Mail (Ausweichweg)</string>
-    <string name="settings_send_by_email_if_desktop_is_unreachable">Per E-Mail senden, wenn der PC nicht erreichbar ist</string>
-    <string name="settings_send_to">Empfänger</string>
-    <string name="settings_smtp_server">SMTP-Server</string>
-    <string name="settings_smtp_user">SMTP-Benutzer</string>
-    <string name="settings_smtp_password">SMTP-Passwort</string>
-    <string name="settings_sender_address_blank_smtp_user">Absenderadresse (leer = SMTP-Benutzer)</string>
-    <string name="settings_send_test_email">Test-E-Mail senden</string>
     <string name="settings_save">Speichern</string>
     <string name="settings_saved">Gespeichert</string>
     <string name="settings_desktop_test_ok">Verbindung zum PC OK</string>
-    <string name="settings_email_test_ok">Test-E-Mail gesendet</string>
-    <string name="settings_email_incomplete">SMTP-Server, Absender und Empfänger sind erforderlich</string>
+    <string name="scan_paired">Verbunden mit %1$s</string>
+
+    <string name="pairing_title">Mit PC verbinden?</string>
+    <string name="pairing_connect">Verbinden</string>
+    <string name="pairing_message_user">%1$s (%2$s) · als %3$s</string>
+    <string name="settings_signed_in_as">Angemeldet als %1$s</string>
+    <string name="settings_no_user">Kein Benutzer – persönlichen QR-Code scannen</string>
+    <string name="orders_no_user">Benutzer nicht gesetzt</string>
+    <string name="orders_token_invalid">Token ungültig - QR Code erneut scannen</string>
+    <string name="orders_unreachable">Server nicht verfügbar</string>
+    <string name="orders_bad_response">Ungültige Antwort</string>
+    <string name="orders_loaded">%1$d Aufträge geladen</string>
+    <string name="settings_test_orders">Aufträge laden (Test)</string>
 </resources>

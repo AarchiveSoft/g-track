@@ -36,12 +36,6 @@ android {
         compose = true
     }
 
-    packaging {
-        resources {
-            // JavaMail / activation ship duplicate license files.
-            excludes += setOf("META-INF/LICENSE*", "META-INF/NOTICE*", "META-INF/*.md")
-        }
-    }
 }
 
 ksp {
@@ -78,8 +72,8 @@ dependencies {
 
     // Delivery channels
     implementation(libs.okhttp)
-    implementation(libs.android.mail)
-    implementation(libs.android.activation)
 
     testImplementation(libs.junit)
+
+    testImplementation(libs.org.json)
 }

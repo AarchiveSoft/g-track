@@ -8,8 +8,8 @@ import com.softwaare.trackingnumber.data.ScanRepository
 import com.softwaare.trackingnumber.delivery.DeliveryCoordinator
 import com.softwaare.trackingnumber.delivery.DeliveryScheduler
 import com.softwaare.trackingnumber.delivery.DesktopReceiverChannel
-import com.softwaare.trackingnumber.delivery.EmailChannel
 import com.softwaare.trackingnumber.delivery.SqlAnywhereChannel
+import com.softwaare.trackingnumber.orders.OrderClient
 import com.softwaare.trackingnumber.settings.SettingsRepository
 import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
@@ -31,7 +31,7 @@ class AppContainer(context: Context) {
 
     private val database = Room.databaseBuilder(context, AppDatabase::class.java, "tracking.db").build()
 
-    // Short timeouts so an offline desktop falls through to email quickly.
+    // Short timeouts.
     private val httpClient = OkHttpClient.Builder()
         .connectTimeout(3, TimeUnit.SECONDS)
         .readTimeout(5, TimeUnit.SECONDS)
@@ -41,13 +41,13 @@ class AppContainer(context: Context) {
     val scanRepository = ScanRepository(database.scanDao())
     val settingsRepository = SettingsRepository(context)
     val desktopChannel = DesktopReceiverChannel(httpClient)
-    val emailChannel = EmailChannel()
+    val orderClient = OrderClient(httpClient)
     val deliveryScheduler = DeliveryScheduler(context)
 
     /** Priority order: first configured channel that succeeds wins. */
     val deliveryCoordinator = DeliveryCoordinator(
         scans = scanRepository,
         settingsRepository = settingsRepository,
-        channels = listOf(SqlAnywhereChannel(), desktopChannel, emailChannel),
+        channels = listOf(SqlAnywhereChannel(), desktopChannel),
     )
 }

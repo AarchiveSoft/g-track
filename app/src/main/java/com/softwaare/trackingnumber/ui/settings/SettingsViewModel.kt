@@ -11,7 +11,8 @@ import com.softwaare.trackingnumber.TrackingApp
 import com.softwaare.trackingnumber.delivery.DeliveryResult
 import com.softwaare.trackingnumber.delivery.DeliveryScheduler
 import com.softwaare.trackingnumber.delivery.DesktopReceiverChannel
-import com.softwaare.trackingnumber.delivery.EmailChannel
+import com.softwaare.trackingnumber.orders.OrderClient
+import com.softwaare.trackingnumber.orders.OrderResult
 import com.softwaare.trackingnumber.settings.AppSettings
 import com.softwaare.trackingnumber.settings.SettingsRepository
 import com.softwaare.trackingnumber.ui.UiText
@@ -23,7 +24,7 @@ import kotlinx.coroutines.launch
 class SettingsViewModel(
     private val repository: SettingsRepository,
     private val desktopChannel: DesktopReceiverChannel,
-    private val emailChannel: EmailChannel,
+    private val orderClient: OrderClient,
     private val scheduler: DeliveryScheduler,
 ) : ViewModel() {
 
@@ -38,7 +39,7 @@ class SettingsViewModel(
     val busy: StateFlow<Boolean> = _busy.asStateFlow()
 
     init {
-        viewModelScope.launch { _saved.value = repository.current() }
+        viewModelScope.launch { repository.settings.collect { _saved.value = it } }
     }
 
     fun save(draft: AppSettings) {
@@ -53,12 +54,17 @@ class SettingsViewModel(
 
     fun testDesktop(draft: AppSettings) = runTest(R.string.settings_desktop_test_ok) { desktopChannel.ping(draft) }
 
-    fun testEmail(draft: AppSettings) {
-        if (!emailChannel.isConfigured(draft.copy(emailEnabled = true))) {
-            _status.value = UiText.Res(R.string.settings_email_incomplete)
-            return
+    /** Temporary check for step 2: loads the user's orders and reports how many arrived. */
+    fun testOrders(draft: AppSettings) {
+        if (_busy.value) return
+        _busy.value = true
+        viewModelScope.launch {
+            _status.value = when (val result = orderClient.recentOrders(draft)) {
+                is OrderResult.Ok -> UiText.Res(R.string.orders_loaded, result.value.size)
+                is OrderResult.Error -> result.message
+            }
+            _busy.value = false
         }
-        runTest(R.string.settings_email_test_ok) { emailChannel.sendTest(draft) }
     }
 
     fun statusShown() {
@@ -82,7 +88,7 @@ class SettingsViewModel(
         val Factory = viewModelFactory {
             initializer {
                 val c = (this[APPLICATION_KEY] as TrackingApp).container
-                SettingsViewModel(c.settingsRepository, c.desktopChannel, c.emailChannel, c.deliveryScheduler)
+                SettingsViewModel(c.settingsRepository, c.desktopChannel, c.orderClient, c.deliveryScheduler)
             }
         }
     }
