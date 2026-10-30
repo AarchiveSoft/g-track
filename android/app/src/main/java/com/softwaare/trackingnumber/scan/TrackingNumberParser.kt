@@ -42,8 +42,12 @@ object TrackingNumberParser {
     private val WHITESPACE_AND_CONTROL = Regex("[\\s\\p{Cntrl}]")
     private val PLAIN_NUMBER = Regex("^[A-Z0-9]{$MIN_LENGTH,$MAX_LENGTH}$")
 
-    /** DPD label barcode: '%' + 7-char destination postcode + 14-digit parcel number + 3 service + 3 country. */
-    private val DPD_LABEL = Regex("^%[0-9A-Z]{7}(\\d{14})[0-9A-Z]{6}$")
+    /**
+     * DPD label barcode: '%' + 7-char destination postcode + 14-digit parcel number + 3 service + 3 country.
+     * The 2D (Aztec) code on the same label carries this string followed by more fields, so it is
+     * searched for rather than matched against the whole content.
+     */
+    private val DPD_LABEL = Regex("%[0-9A-Z]{7}(\\d{14})[0-9A-Z]{6}")
 
     /** USPS IMpb: GS1 AI 420 + ZIP (5 or 9 digits) followed by the 22-digit tracking number. */
     private val USPS_420 = Regex("^420(?:\\d{5}|\\d{9})(9[1-5]\\d{20})$")
@@ -78,7 +82,7 @@ object TrackingNumberParser {
         val trimmed = raw.trim().replace(SYMBOLOGY_PREFIX, "")
         if (trimmed.isEmpty()) return null
 
-        DPD_LABEL.matchEntire(trimmed.uppercase())?.let {
+        DPD_LABEL.find(trimmed.uppercase())?.let {
             return ParsedTrackingNumber(it.groupValues[1], Carrier.DPD, raw)
         }
 

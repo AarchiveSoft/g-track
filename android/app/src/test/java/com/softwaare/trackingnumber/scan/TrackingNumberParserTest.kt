@@ -24,6 +24,9 @@ class TrackingNumberParserTest {
     @Test fun dpdLabelBarcode() =
         assertParsed("%001234501234567890123101276", "01234567890123", Carrier.DPD)
 
+    @Test fun dpdAztecWithMoreFields() =
+        assertParsed("%001234501234567890123101276|Muster & Co. AG|Musterweg 1|8000|Zuerich|", "01234567890123", Carrier.DPD)
+
     @Test fun uspsWithZipPrefixAndGroupSeparator() =
         assertParsed("42012345\u001D9400111899223197428490", "9400111899223197428490", Carrier.USPS)
 

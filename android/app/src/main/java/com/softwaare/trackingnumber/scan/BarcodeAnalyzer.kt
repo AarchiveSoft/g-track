@@ -25,6 +25,8 @@ class BarcodeAnalyzer(private val onBarcodes: (List<Barcode>) -> Unit) : ImageAn
                 Barcode.FORMAT_DATA_MATRIX,
                 Barcode.FORMAT_QR_CODE,
                 Barcode.FORMAT_PDF417,
+                // The square 2D code on DPD labels (bullseye in the middle).
+                Barcode.FORMAT_AZTEC,
             )
             .build()
     )
@@ -53,5 +55,6 @@ fun barcodeFormatName(format: Int): String = when (format) {
     Barcode.FORMAT_DATA_MATRIX -> "DATA_MATRIX"
     Barcode.FORMAT_QR_CODE -> "QR_CODE"
     Barcode.FORMAT_PDF417 -> "PDF417"
+    Barcode.FORMAT_AZTEC -> "AZTEC"
     else -> "FORMAT_$format"
 }

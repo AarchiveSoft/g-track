@@ -88,7 +88,7 @@ G-Track has two parts:
     <td width="50%" valign="top">
 
 **📷 Scanning**
-- Reads Code 128, Code 39, ITF, DataMatrix, PDF417 and QR codes
+- Reads Code 128, Code 39, ITF, DataMatrix, PDF417, QR and Aztec codes (the 2D code on DPD labels)
 - Recognises Swiss Post and DPD numbers (scanned or typed)
 - Manual entry and torch for poorly printed labels
 - Duplicate warning for numbers that were already scanned
@@ -254,7 +254,7 @@ cd desktop && .venv\Scripts\python -m pytest
 ```
 
 ```bash
-# App: 44 unit tests
+# App: 45 unit tests
 cd android && gradlew testDebugUnitTest
 ```
 
