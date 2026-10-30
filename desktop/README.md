@@ -52,12 +52,15 @@ Two more behaviours make repeats and undo safe:
 
 ## Configuration
 
-`%LOCALAPPDATA%\G-Track\config.json` is created on first start. Fields not set in the window:
+`config.json` is created on first start. The installed version keeps it in `%ProgramData%\G-Track\` (only SYSTEM and
+administrators can read it, because it holds the database login); a source run uses `%LOCALAPPDATA%\G-Track\`.
+The log `gtrack.log` and, by default, `TrackingNumbers.csv` are in the same folder. Fields not set in the window:
 
 ```json
 {
   "db_connection": "DSN=a3;UID=...;PWD=...",
   "db_dry_run": true,
+  "server_name": "gtrack.firma.local",
   "order_lookback_days": 7,
   "tracking_max_length": 0,
   "web_page": true,
@@ -86,7 +89,9 @@ Two more behaviours make repeats and undo safe:
   - Each user's personal `token` is added automatically when their QR code is first shown.
   - Delete a user's `token` to lock out that phone; a new code is created on the next visit to the web page.
 - **`tracking_max_length`** is the column width; `0` reads it from the database.
-- Restart the app after editing the file.
+- **`server_name`** is the DNS name the phones use. When set, every pairing code contains it, no matter how the
+  pairing page was opened (also via IP). Empty: see the next section.
+- Restart the app after editing the file (installed: open and close the window once, or restart the task).
 
 ## Personal phones and shared devices
 
@@ -105,9 +110,9 @@ lists its locations ("Bern", "Zürich", or both).
 `http://<server>:<port>/` shows *"Wer nutzt das Handy?"*. Pick a person or a location to get the QR code to
 scan in G-Track.
 
-The host in the code is the name the browser used. So if the page was opened as `gtrack.graphicart.ch`, the
-phones use that name too. Two exceptions fall back to the server's IP address, because Android can't resolve
-them: `localhost`, and bare Windows computer names without a dot (`SERVER01`).
+The host in the code is `server_name` if set. Otherwise it's the name the browser used: if the page was opened as
+`gtrack.graphicart.ch`, the phones use that name too. Two exceptions fall back to the server's IP address, because
+Android can't resolve them: `localhost`, and bare Windows computer names without a dot (`SERVER01`).
 
 **Friendly address.** Give the server a DNS name. The simplest option is a new public A record such as
 `gtrack.graphicart.ch` that points to the server's **internal** IP (e.g. `192.168.100.236`). Outside the company
@@ -195,12 +200,30 @@ All statements are in `gtrack/database.py`.
 ```
 
 ```bash
-.venv\Scripts\pyinstaller --noconfirm GTrackDesktop.spec
+installer\build_installer.cmd
 ```
 
-`--minimized` starts the app in the tray only (used by autostart). Closing the window keeps it running; quit via
-the tray menu. The `.exe` needs the **64-bit** SQL Anywhere 16 ODBC driver on the server, and a 64-bit DSN if you
-use one.
+This builds `dist\GTrack\` with PyInstaller and then `installer_output\G-Track-Desktop_Setup_v<version>.exe` with
+[Inno Setup 6](https://jrsoftware.org/isinfo.php). For a new version, raise it in `installer\GTrack.iss` and
+`gtrack\__init__.py`. Installing an update over the old version keeps the config, users and tokens.
+
+The `.exe` needs the **64-bit** SQL Anywhere 16 ODBC driver on the server, and a 64-bit **System** DSN (the
+background task runs as SYSTEM and can't see user DSNs).
+
+### Installed: running in the background
+
+The installer registers the scheduled task **G-Track**. It runs `GTrack.exe --background` (no window, no tray) as
+SYSTEM at boot, so the server works without anyone signed in, and again every 5 minutes, which restarts it should it
+ever stop. A start while G-Track is already running exits at once. The installer also adds a firewall rule for
+`GTrack.exe` (domain and private networks) and limits `%ProgramData%\G-Track` to SYSTEM and administrators.
+
+**Opening the window** (Start menu, asks for admin rights) ends the background copy and takes over; **closing it**
+hands back to the background. Only one copy can own the port and the files at a time. While the window is closed,
+activity and watchdog warnings go to `gtrack.log`; the phones show watchdog warnings in *History* either way.
+Pending watchdog re-checks are kept in memory, so they're lost when the window takes over or the server restarts.
+
+From source, `--minimized` starts in the tray only, and `--background` runs like the task. Without the task (source
+runs, other PCs) closing the window keeps the receiver running in the tray; quit via the tray menu.
 
 ## Project layout
 
@@ -208,7 +231,10 @@ use one.
 |---|---|
 | `gtrack_desktop.py` | Entry point: logging, single-instance lock, Qt app |
 | `check_db.py` | Read-only check of the queries against the real database |
-| `gtrack/app.py` | Controller: wires everything together |
+| `gtrack/app.py` | Controller for the window: wires services, window and tray together |
+| `gtrack/services.py` | Builds config, orders, API, server and watchdog (shared by window and background) |
+| `gtrack/background.py` | `--background` mode: no window, events go to the log |
+| `installer/` | Inno Setup script, task registration (`register_task.ps1`), build script |
 | `gtrack/api.py` | Endpoints, authentication, routing (no HTTP, no Qt, so it's easy to test) |
 | `gtrack/server.py` | HTTP transport (stdlib, background threads) |
 | `gtrack/orders.py` | Assign/undo logic, guards, dry run |

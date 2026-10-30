@@ -10,7 +10,7 @@ import threading
 from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
 
-from resource_utils import app_data_dir, user_desktop_path
+from resource_utils import app_data_dir, default_output_dir
 
 log = logging.getLogger(__name__)
 
@@ -26,7 +26,7 @@ class Config:
     port: int = DEFAULT_PORT
     # Shared secret the phone sends as X-Auth-Token. Generated on first start.
     token: str = ""
-    # Blank = TrackingNumbers.csv on the desktop.
+    # Blank = TrackingNumbers.csv on the desktop (installed: next to config.json).
     output_file: str = ""
     copy_to_clipboard: bool = True
     show_notifications: bool = True
@@ -50,9 +50,12 @@ class Config:
     })
     # Internal pairing page at http://<server>:<port>/ (company network only).
     web_page: bool = True
+    # DNS name the phones use to reach this PC, e.g. "gtrack.firma.local"; goes into every pairing
+    # QR code. Blank = the name the pairing page was opened with, else the PC's IP address.
+    server_name: str = ""
 
     def csv_path(self) -> Path:
-        return Path(self.output_file) if self.output_file else user_desktop_path() / CSV_FILE_NAME
+        return Path(self.output_file) if self.output_file else default_output_dir() / CSV_FILE_NAME
 
 
 def new_token() -> str:

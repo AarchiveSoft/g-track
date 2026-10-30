@@ -29,3 +29,6 @@ replay_pid*.log
 # OS
 .DS_Store
 Thumbs.db
+
+# Signed release output (Build > Generate Signed App Bundle / APK)
+app/release/

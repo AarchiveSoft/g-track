@@ -86,7 +86,6 @@ class MainWindow(QMainWindow):
     address_selected = pyqtSignal(str)
     clipboard_toggled = pyqtSignal(bool)
     notifications_toggled = pyqtSignal(bool)
-    autostart_toggled = pyqtSignal(bool)
     hidden_to_tray = pyqtSignal()
     manage_users_requested = pyqtSignal()
 
@@ -242,9 +241,9 @@ class MainWindow(QMainWindow):
         self.notify_check = QCheckBox("Benachrichtigung bei neuer Nummer")
         self.notify_check.toggled.connect(self.notifications_toggled)
         layout.addWidget(self.notify_check)
-        self.autostart_check = QCheckBox("Mit Windows starten")
-        self.autostart_check.toggled.connect(self.autostart_toggled)
-        layout.addWidget(self.autostart_check)
+        self.startup_label = _label("", "muted")
+        self.startup_label.setWordWrap(True)
+        layout.addWidget(self.startup_label)
 
         grid = QGridLayout()
         grid.setHorizontalSpacing(10)
@@ -320,14 +319,12 @@ class MainWindow(QMainWindow):
         self.token_value.setText(" ".join(token[i:i + 4] for i in range(0, len(token), 4)))
         self.qr.set_data(uri)
 
-    def set_settings(self, port: int, csv_path: str, clipboard: bool, notify: bool,
-                     autostart: bool, autostart_supported: bool) -> None:
-        for widget, value in ((self.clipboard_check, clipboard), (self.notify_check, notify),
-                              (self.autostart_check, autostart)):
+    def set_settings(self, port: int, csv_path: str, clipboard: bool, notify: bool, startup: str) -> None:
+        for widget, value in ((self.clipboard_check, clipboard), (self.notify_check, notify)):
             widget.blockSignals(True)
             widget.setChecked(value)
             widget.blockSignals(False)
-        self.autostart_check.setEnabled(autostart_supported)
+        self.startup_label.setText(startup)
         self.port_spin.setValue(port)
         self.csv_label.setText(csv_path)
 

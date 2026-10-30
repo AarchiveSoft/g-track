@@ -216,8 +216,9 @@ personal one from `http://<server>:8765/`) in the app's *Scan* tab.
 
 ## Configuration
 
-G-Track Desktop keeps its settings in `%LOCALAPPDATA%\G-Track\config.json`. Most of them can be changed in its
-window (*Benutzer verwalten …*, port, CSV file).
+G-Track Desktop keeps its settings in `config.json`: `%ProgramData%\G-Track\` when installed,
+`%LOCALAPPDATA%\G-Track\` when run from source. Most of them can be changed in its window (*Benutzer verwalten …*,
+port, CSV file).
 
 | Setting | Default | Purpose |
 |---|---|---|
@@ -227,14 +228,17 @@ window (*Benutzer verwalten …*, port, CSV file).
 | `users` | *(auto)* | display name, hidden flag and home location per DB login |
 | `locations` | Bern, Zürich | stock locations (`art_proto.p2_lagerort`) for shared devices |
 | `web_page` | `true` | internal pairing page at `http://<server>:<port>/` |
+| `server_name` | *(empty)* | DNS name put into every pairing QR code, e.g. `gtrack.firma.local` |
 
 The full reference, including the SQL used, is in **[desktop/README.md](desktop/README.md)**.
 
 ## Deployment
 
-- [ ] **Server:** build `GTrack.exe` (`pyinstaller GTrackDesktop.spec`) and install it on an always-on machine.
-      Set up a 64-bit DSN, a firewall rule and autostart.
-- [ ] **Address:** give the server a DNS name **before** pairing phones; changing it later means re-pairing.
+- [ ] **Server:** build the installer (`desktop\installer\build_installer.cmd`) and run it on an always-on machine.
+      It sets up the background task (runs at boot, also without anyone signed in) and the firewall rule.
+      Then set up a 64-bit **System** DSN.
+- [ ] **Address:** give the server a DNS name **before** pairing phones and enter it as `server_name`; changing it
+      later means re-pairing.
 - [ ] **Live mode:** set `db_dry_run` to `false`; turn off clipboard and scan notifications on the server.
 - [ ] **Users:** in *Benutzer verwalten*, hide shared PC logins and set everyone's location.
 - [ ] **App:** build a signed release APK (*Build › Generate Signed App Bundle / APK*) and test it once on a real
@@ -245,7 +249,7 @@ The full reference, including the SQL used, is in **[desktop/README.md](desktop/
 ## Development
 
 ```bash
-# Desktop: 51 tests, demo data only, no database needed
+# Desktop: 52 tests, demo data only, no database needed
 cd desktop && .venv\Scripts\python -m pytest
 ```
 

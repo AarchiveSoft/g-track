@@ -10,3 +10,6 @@ dist/
 # Local runtime data never belongs here (config.json with DB login lives in %LOCALAPPDATA%)
 config.json
 *.log
+
+# Installer builds (installeruild_installer.cmd)
+installer_output/

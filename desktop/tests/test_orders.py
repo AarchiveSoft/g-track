@@ -210,6 +210,16 @@ def test_pairing_link_uses_browser_host(tmp_path, monkeypatch):
     assert fallback["host"] == ["10.0.0.5"]  # no Host header: the PC's own address
 
 
+def test_configured_server_name_wins(tmp_path, monkeypatch):
+    api, _ = make_api(tmp_path, users={"max.muster": {"name": "Max"}}, server_name="gtrack.firma.local")
+    links = []
+    monkeypatch.setattr("gtrack.web.qr_svg", lambda text: links.append(text) or "<svg/>")
+    call(api, "GET", "/pair", token="", query={"user": "max.muster"}, host="10.0.0.5:8765")
+    call(api, "GET", "/pair", token="", query={"location": "1"}, host="")
+    assert len(links) == 2
+    assert all(parse_qs(urlsplit(link).query)["host"] == ["gtrack.firma.local"] for link in links)
+
+
 def test_web_page_can_be_disabled(tmp_path):
     api, _ = make_api(tmp_path, web_page=False)
     assert call(api, "GET", "/", token="").status == 404

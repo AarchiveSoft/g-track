@@ -15,19 +15,13 @@ from PyQt6.QtWidgets import QApplication, QMenu, QSystemTrayIcon
 
 from resource_utils import resource_path
 
-from . import autostart
-from .api import Api
-from .config import Config, load_config, new_token, save_config
-from .database import DemoOrderRepository, SqlAnywhereOrderRepository
+from .config import Config, new_token, save_config
 from .main_window import MainWindow, copy_to_clipboard
-from .orders import OrderService
 from .pairing import computer_name, local_ipv4_addresses, pairing_uri
 from .receiver import QtApiEvents
-from .server import ReceiverServer
-from .store import Scan, ScanStore
-from .users import UserDirectory
+from .services import build_services, db_mode
+from .store import Scan
 from .users_dialog import UsersDialog
-from .watchdog import AssignmentWatchdog
 
 log = logging.getLogger(__name__)
 
@@ -35,21 +29,21 @@ ADDRESS_REFRESH_MS = 30_000
 
 
 class GTrackApp(QObject):
-    def __init__(self, app: QApplication, start_minimized: bool) -> None:
+    def __init__(self, app: QApplication, start_minimized: bool, managed: bool) -> None:
+        """managed: installed with the background task, which takes over again once this window
+        is closed (so closing quits instead of staying in the tray)."""
         super().__init__()
         self.app = app
-        self.config: Config = load_config()
-        self.store = ScanStore(self.config.csv_path())
-        c = self.config
-        repository = SqlAnywhereOrderRepository(c.db_connection) if c.db_connection else DemoOrderRepository()
-        self.orders = OrderService(repository, c.db_dry_run, c.order_lookback_days, c.tracking_max_length)
-        self.users = UserDirectory(c, lambda: save_config(c))
+        self.managed = managed
         self.events = QtApiEvents()
-        self.watchdog = AssignmentWatchdog(self.orders, on_lost=self._report_lost)
-        # The Api reads config.token on every request, so token changes apply at once.
-        self.api = Api(c, self.store, self.orders, self.users, self.events,
-                       default_host=lambda: self.selected_address, watchdog=self.watchdog)
-        self.server = ReceiverServer(self.api)
+        services = build_services(self.events, default_host=lambda: self.selected_address)
+        self.config: Config = services.config
+        self.store = services.store
+        self.orders = services.orders
+        self.users = services.users
+        self.watchdog = services.watchdog
+        self.api = services.api
+        self.server = services.server
         self.addresses: list[str] = []
         self.selected_address = ""
         self._tray_hint_shown = False
@@ -108,7 +102,6 @@ class GTrackApp(QObject):
         w.address_selected.connect(self._select_address)
         w.clipboard_toggled.connect(lambda on: self._update_config(copy_to_clipboard=on))
         w.notifications_toggled.connect(lambda on: self._update_config(show_notifications=on))
-        w.autostart_toggled.connect(self._set_autostart)
         w.hidden_to_tray.connect(self._on_hidden_to_tray)
         w.manage_users_requested.connect(self._manage_users)
 
@@ -132,12 +125,6 @@ class GTrackApp(QObject):
         self.window.add_activity(text)
         if self.config.show_notifications:
             self.tray.showMessage("G-Track", text, self.icon, 4000)
-
-    def _report_lost(self, order_number: str, tracking_number: str, actor: str) -> None:
-        # Runs on the watchdog thread; the signal hands it to the GUI thread.
-        self.events.assignment_lost(
-            f"{tracking_number} ist nicht mehr in Auftrag {order_number} (zugeordnet von {actor}) – "
-            f"im ERP überschrieben? Auftrag schliessen und in der App erneut zuordnen.")
 
     def _on_assignment_lost(self, text: str) -> None:
         self.window.add_activity(text, warning=True)
@@ -187,13 +174,6 @@ class GTrackApp(QObject):
         self.selected_address = address
         self._refresh_pairing()
 
-    def _set_autostart(self, enabled: bool) -> None:
-        try:
-            autostart.set_enabled(enabled)
-        except OSError as exc:
-            self.window.show_message("Autostart", f"Autostart konnte nicht geändert werden: {exc}")
-        self._refresh_settings()
-
     def _manage_users(self) -> None:
         # Logins from the database (last 180 days) plus the ones already configured.
         QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
@@ -226,6 +206,10 @@ class GTrackApp(QObject):
             self.window.bring_to_front()
 
     def _on_hidden_to_tray(self) -> None:
+        if self.managed:
+            # Hand back to the background task instead of lingering in the tray of this session.
+            self.quit()
+            return
         if not self._tray_hint_shown:
             self._tray_hint_shown = True
             self.tray.showMessage("G-Track läuft weiter",
@@ -247,21 +231,21 @@ class GTrackApp(QObject):
         save_config(self.config)
 
     def _show_db_mode(self) -> None:
-        if not self.config.db_connection:
-            text, status = "Demo-Aufträge (keine Datenbank eingerichtet)", "warning"
-        elif self.orders.dry_run:
-            text, status = "Datenbank: Testmodus – Änderungen werden nur angezeigt", "warning"
-        else:
-            text, status = "Datenbank: live", "ok"
-        self.window.set_db_mode(text, status)
+        self.window.set_db_mode(*db_mode(self.config, self.orders.dry_run))
 
     def _refresh_settings(self) -> None:
         c = self.config
-        self.window.set_settings(c.port, str(c.csv_path()), c.copy_to_clipboard, c.show_notifications,
-                                 autostart.is_enabled(), autostart.supported())
+        if self.managed:
+            startup = ("Startet mit Windows im Hintergrund, auch ohne Anmeldung. Solange dieses Fenster "
+                       "offen ist, empfängt es selbst; beim Schliessen übernimmt wieder der Hintergrund.")
+        else:
+            startup = "Kein automatischer Start: das macht die installierte Version (Aufgabe «G-Track»)."
+        self.window.set_settings(c.port, str(c.csv_path()), c.copy_to_clipboard, c.show_notifications, startup)
 
     def _refresh_addresses(self) -> None:
         addresses = local_ipv4_addresses()
+        if self.config.server_name:
+            addresses = [self.config.server_name, *addresses]
         if addresses == self.addresses:
             return
         self.addresses = addresses

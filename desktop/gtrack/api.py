@@ -282,9 +282,12 @@ class Api:
         return Response(200, web.render_pair(user.name, user.login, uri, host, self.config.port, token))
 
     def _phone_host(self, host_header: str) -> str:
-        """The name the phone should use: the one the browser used (e.g. the internal subdomain),
-        unless the phone can't resolve it. That's "localhost" (the phone itself) and bare Windows
-        computer names like "SERVER01" (Android doesn't resolve those); then the PC's IP."""
+        """The name the phone should use: the configured server_name if set; otherwise the one the
+        browser used (e.g. the internal subdomain), unless the phone can't resolve it. That's
+        "localhost" (the phone itself) and bare Windows computer names like "SERVER01" (Android
+        doesn't resolve those); then the PC's IP."""
+        if self.config.server_name:
+            return self.config.server_name
         host = host_header.rsplit(":", 1)[0].strip("[]") if host_header else ""
         if not host or "." not in host or host.startswith("127."):
             return self.default_host()
