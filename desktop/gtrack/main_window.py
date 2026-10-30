@@ -35,7 +35,8 @@ from .theme import DANGER
 from .store import Scan
 
 COLUMNS = ["Empfangen", "Sendungsnummer", "Paketdienst", "Gerät"]
-CARRIER_NAMES = {"UNKNOWN": "Unbekannt", "AMAZON": "Amazon", "POSTAL_S10": "Post (S10)", "SSCC": "GS1 SSCC"}
+CARRIER_NAMES = {"SWISS_POST": "Post", "UNKNOWN": "Unbekannt", "AMAZON": "Amazon", "POSTAL_S10": "Post (S10)",
+                 "SSCC": "GS1 SSCC"}
 
 
 def _label(text: str = "", role: str | None = None) -> QLabel:
@@ -191,6 +192,8 @@ class MainWindow(QMainWindow):
         frame, layout, _ = _card("Zuordnungen zu Aufträgen")
         self.activity_list = QListWidget()
         self.activity_list.setMinimumHeight(90)
+        # Watchdog warnings are long; wrap them instead of a sideways scroll bar.
+        self.activity_list.setWordWrap(True)
         layout.addWidget(self.activity_list)
         return frame
 

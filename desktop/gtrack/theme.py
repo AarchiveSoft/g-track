@@ -186,9 +186,10 @@ QListWidget {
     padding: 4px;
 }
 
+/* No "color" here: it would override per-item colours (red watchdog warnings).
+   Items inherit the list's text colour instead. */
 QListWidget::item {
     padding: 4px 6px;
-    color: #e8f2f6;
 }
 
 QTableWidget {
