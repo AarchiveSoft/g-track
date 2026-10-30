@@ -86,12 +86,19 @@ ORDER BY 1
 """
 
 # Guarded write: only if the cell still holds the value read just before (no lost updates).
+# NULLIF: an emptied cell (undo of the only number) goes back to NULL, like an order that never had
+# a number, instead of an empty string the ERP might treat as "has a tracking number".
 UPDATE_TRACKING_SQL = """
 UPDATE do_stamm
-SET o3_versand_tracking_nr = ?
+SET o3_versand_tracking_nr = NULLIF(?, '')
 WHERE o1_ordernummer = ?
   AND COALESCE(o3_versand_tracking_nr, '') = ?
 """
+
+# Watchdog / phone check: just the tracking cells of a few orders, in one query.
+# The IN list gets one "?" per order number (at most MAX_CHECK_ORDERS).
+TRACKING_CELLS_SQL = "SELECT o1_ordernummer, o3_versand_tracking_nr FROM do_stamm WHERE o1_ordernummer IN ({})"
+MAX_CHECK_ORDERS = 100
 
 TRACKING_WIDTH_SQL = """
 SELECT c.width
@@ -189,6 +196,14 @@ class SqlAnywhereOrderRepository:
         rows = self._query(TRACKING_WIDTH_SQL)
         return int(rows[0][0]) if rows and rows[0][0] else None
 
+    def tracking_cells(self, order_numbers: list[str]) -> dict[str, str]:
+        # o1_ordernummer is an integer column: anything else would make the whole query fail.
+        numbers = [n for n in dict.fromkeys(order_numbers) if n.isdigit()][:MAX_CHECK_ORDERS]
+        if not numbers:
+            return {}
+        sql = TRACKING_CELLS_SQL.format(", ".join("?" for _ in numbers))
+        return {_text(row[0]): "" if row[1] is None else str(row[1]) for row in self._query(sql, *numbers)}
+
     def recent_users(self, since: date) -> list[str]:
         return [_text(row[0]) for row in self._query(RECENT_USERS_SQL, since) if _text(row[0])]
 
@@ -228,6 +243,16 @@ class DemoOrderRepository:
     def get_order(self, order_number: str) -> Order | None:
         with self._lock:
             return self._orders.get(order_number)
+
+    def tracking_cells(self, order_numbers: list[str]) -> dict[str, str]:
+        with self._lock:
+            return {n: self._orders[n].tracking for n in order_numbers if n in self._orders}
+
+    def simulate_erp_save(self, order_number: str, tracking: str) -> None:
+        """For tests: the ERP writes its (old) copy of the field back, bypassing the guard."""
+        with self._lock:
+            order = self._orders[order_number]
+            self._orders[order_number] = Order(**{**order.__dict__, "tracking": tracking})
 
     def update_tracking(self, order_number: str, expected: str, new: str) -> int:
         with self._lock:

@@ -27,6 +27,7 @@ from .server import ReceiverServer
 from .store import Scan, ScanStore
 from .users import UserDirectory
 from .users_dialog import UsersDialog
+from .watchdog import AssignmentWatchdog
 
 log = logging.getLogger(__name__)
 
@@ -44,9 +45,10 @@ class GTrackApp(QObject):
         self.orders = OrderService(repository, c.db_dry_run, c.order_lookback_days, c.tracking_max_length)
         self.users = UserDirectory(c, lambda: save_config(c))
         self.events = QtApiEvents()
+        self.watchdog = AssignmentWatchdog(self.orders, on_lost=self._report_lost)
         # The Api reads config.token on every request, so token changes apply at once.
         self.api = Api(c, self.store, self.orders, self.users, self.events,
-                       default_host=lambda: self.selected_address)
+                       default_host=lambda: self.selected_address, watchdog=self.watchdog)
         self.server = ReceiverServer(self.api)
         self.addresses: list[str] = []
         self.selected_address = ""
@@ -67,6 +69,7 @@ class GTrackApp(QObject):
         self._address_timer.timeout.connect(self._refresh_addresses)
         self._address_timer.start(ADDRESS_REFRESH_MS)
 
+        self.watchdog.start()
         self.tray.show()
         if not start_minimized:
             self.window.show()
@@ -94,6 +97,7 @@ class GTrackApp(QObject):
         self.events.scan_signal.connect(self._on_scan)
         self.events.ping_signal.connect(self._on_ping)
         self.events.order_signal.connect(self._on_order_changed)
+        self.events.lost_signal.connect(self._on_assignment_lost)
         w = self.window
         w.copy_requested.connect(copy_to_clipboard)
         w.open_csv_requested.connect(self._open_csv)
@@ -128,6 +132,17 @@ class GTrackApp(QObject):
         self.window.add_activity(text)
         if self.config.show_notifications:
             self.tray.showMessage("G-Track", text, self.icon, 4000)
+
+    def _report_lost(self, order_number: str, tracking_number: str, actor: str) -> None:
+        # Runs on the watchdog thread; the signal hands it to the GUI thread.
+        self.events.assignment_lost(
+            f"{tracking_number} ist nicht mehr in Auftrag {order_number} (zugeordnet von {actor}) – "
+            f"im ERP überschrieben? Auftrag schliessen und in der App erneut zuordnen.")
+
+    def _on_assignment_lost(self, text: str) -> None:
+        self.window.add_activity(text, warning=True)
+        # Always shown, also with notifications off: this needs someone to act.
+        self.tray.showMessage("G-Track: Nummer überschrieben", text, QSystemTrayIcon.MessageIcon.Warning, 10000)
 
     def _mark_contact(self, who: str) -> None:
         self.window.set_last_contact(f"Letzter Kontakt {datetime.now():%H:%M:%S} · {who}")
@@ -218,6 +233,7 @@ class GTrackApp(QObject):
                                   self.icon, 4000)
 
     def quit(self) -> None:
+        self.watchdog.stop()
         self.server.stop()
         self.tray.hide()
         self.window.quit_for_real()

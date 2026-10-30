@@ -14,6 +14,7 @@ class QtApiEvents(QObject):
     scan_signal = pyqtSignal(object, str)  # Scan, client address
     ping_signal = pyqtSignal(str)  # client address
     order_signal = pyqtSignal(str)  # human-readable description
+    lost_signal = pyqtSignal(str)  # number overwritten in the ERP (watchdog)
 
     def scan_received(self, scan: Scan, client: str) -> None:
         self.scan_signal.emit(scan, client)
@@ -23,3 +24,6 @@ class QtApiEvents(QObject):
 
     def order_changed(self, text: str) -> None:
         self.order_signal.emit(text)
+
+    def assignment_lost(self, text: str) -> None:
+        self.lost_signal.emit(text)

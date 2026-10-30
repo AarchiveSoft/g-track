@@ -7,6 +7,7 @@ Endpoints (all except the web page need the header X-Auth-Token):
                                        (location tokens: always their own; PC token: ?user= or ?location=)
     POST /assign                       {"orderNumber", "trackingNumber", "addressId"?}
     POST /unassign                     same body; removes the number again (undo)
+    POST /check                        {"items": [{"orderNumber", "trackingNumber"}]} → still in the ERP?
     GET  /users                        people and locations for a selection list
     GET  /  and  /pair?user= | ?location=   internal pairing page (no token; company network only)
 """
@@ -26,12 +27,14 @@ from .orders import OrderError, OrderService
 from .pairing import computer_name, pairing_uri
 from .store import TRACKING_NUMBER, InvalidScan, Scan, ScanStore, StoreUnavailable, scan_from_payload
 from .users import User, UserDirectory
+from .watchdog import AssignmentWatchdog
 from . import web
 
 log = logging.getLogger(__name__)
 
 ORDER_NUMBER = re.compile(r"^[A-Za-z0-9-]{1,32}$")
 MAX_ORDERS = 200
+MAX_CHECK_ITEMS = 100
 
 
 class ApiEvents(Protocol):
@@ -40,6 +43,9 @@ class ApiEvents(Protocol):
     def pinged(self, client: str) -> None: ...
 
     def order_changed(self, text: str) -> None: ...
+
+    def assignment_lost(self, text: str) -> None:
+        """A number the app wrote has disappeared from its order (overwritten in the ERP)."""
 
 
 @dataclass
@@ -66,13 +72,15 @@ def _error(status: int, message: str) -> Response:
 
 class Api:
     def __init__(self, config: Config, store: ScanStore, orders: OrderService, users: UserDirectory,
-                 events: ApiEvents, default_host: Callable[[], str]) -> None:
+                 events: ApiEvents, default_host: Callable[[], str],
+                 watchdog: AssignmentWatchdog | None = None) -> None:
         self.config = config
         self.store = store
         self.orders = orders
         self.users = users
         self.events = events
         self.default_host = default_host
+        self.watchdog = watchdog
 
     # --- entry point ------------------------------------------------------------------------
 
@@ -95,6 +103,7 @@ class Api:
             ("POST", "/scan"): lambda: self.scan(body, client),
             ("POST", "/assign"): lambda: self.change_order(principal, body, assign=True),
             ("POST", "/unassign"): lambda: self.change_order(principal, body, assign=False),
+            ("POST", "/check"): lambda: self.check(body),
         }
         route = routes.get((method, path))
         return route() if route else _error(404, "Unknown endpoint")
@@ -193,6 +202,13 @@ class Api:
             log.exception("Changing order %s failed", order_number)
             return _error(503, "Datenbank nicht erreichbar")
 
+        if self.watchdog and result.status == "ok":
+            # Re-read it a few times: an order open in the ERP would overwrite it on save.
+            if assign:
+                self.watchdog.watch(order_number, number, actor)
+            else:
+                self.watchdog.cancel(order_number, number)
+
         verb = "zugeordnet" if assign else "entfernt"
         prefix = "[Testmodus] " if result.dry_run else ""
         if result.status in ("ok", "dry_run"):
@@ -200,6 +216,28 @@ class Api:
             label = f"{carrier.name} " if carrier else ""
             self.events.order_changed(f"{prefix}{label}{number} → Auftrag {order_number} {verb} ({actor})")
         return Response(200, result.to_json())
+
+    def check(self, body: bytes | None) -> Response:
+        """Are these numbers still in their orders? The phone asks when History is opened."""
+        try:
+            items = _json(body).get("items") or []
+        except InvalidScan as exc:
+            return _error(400, str(exc))
+        pairs = []
+        for item in items[:MAX_CHECK_ITEMS] if isinstance(items, list) else []:
+            if not isinstance(item, dict):
+                continue
+            order_number = str(item.get("orderNumber") or "")
+            number = str(item.get("trackingNumber") or "")
+            if ORDER_NUMBER.match(order_number) and TRACKING_NUMBER.match(number):
+                pairs.append((order_number, number))
+        try:
+            status = self.orders.check(pairs)
+        except Exception:
+            log.exception("Checking %d assignments failed", len(pairs))
+            return _error(503, "Datenbank nicht erreichbar")
+        return Response(200, {"status": "ok", "results": [
+            {"orderNumber": o, "trackingNumber": n, "status": status[(o, n)]} for o, n in pairs]})
 
     def list_users(self) -> Response:
         return Response(200, {

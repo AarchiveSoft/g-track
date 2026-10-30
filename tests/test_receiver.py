@@ -42,14 +42,18 @@ class RecordingEvents:
     def order_changed(self, text):
         self.order_changes.append(text)
 
+    def assignment_lost(self, text):
+        self.order_changes.append(f"LOST {text}")
 
-def make_api(tmp_path, dry_run=True, repository=None, **config):
+
+def make_api(tmp_path, dry_run=True, repository=None, watchdog=None, **config):
     cfg = Config(token=TOKEN, **config)
     store = ScanStore(tmp_path / "TrackingNumbers.csv")
     orders = OrderService(repository or DemoOrderRepository(), dry_run=dry_run, lookback_days=14)
     users = UserDirectory(cfg, lambda: None)
     events = RecordingEvents()
-    return Api(cfg, store, orders, users, events, default_host=lambda: "10.0.0.5"), events
+    api = Api(cfg, store, orders, users, events, default_host=lambda: "10.0.0.5", watchdog=watchdog)
+    return api, events
 
 
 @pytest.fixture

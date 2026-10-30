@@ -75,6 +75,9 @@ class OrderRepository(Protocol):
 
     def tracking_max_length(self) -> int | None: ...
 
+    def tracking_cells(self, order_numbers: list[str]) -> dict[str, str]:
+        """Raw tracking cell per order number (missing orders are left out)."""
+
     def recent_users(self, since: date) -> list[str]: ...
 
     def update_statement(self) -> str:
@@ -194,6 +197,18 @@ class OrderService:
         if new_value is None:
             return AssignResult("not_assigned", order.order_number, order.tracking_numbers)
         return self._write(order, new_value, f"unassign {tracking_number}", actor)
+
+    def check(self, items: list[tuple[str, str]]) -> dict[tuple[str, str], str]:
+        """Is each (order number, tracking number) still in the ERP? → "present", "missing", or
+        "unknown" (order not found). One query for all orders."""
+        cells = self.repository.tracking_cells([order for order, _ in items])
+        result = {}
+        for order, number in items:
+            if order not in cells:
+                result[(order, number)] = "unknown"
+            else:
+                result[(order, number)] = "present" if contains_number(cells[order], number) else "missing"
+        return result
 
     def max_length(self) -> int | None:
         if self._max_length_override:

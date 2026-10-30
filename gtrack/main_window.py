@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 
 from PyQt6.QtCore import Qt, pyqtSignal
-from PyQt6.QtGui import QCloseEvent, QGuiApplication, QIcon, QPixmap
+from PyQt6.QtGui import QCloseEvent, QColor, QGuiApplication, QIcon, QPixmap
 from PyQt6.QtWidgets import (
     QAbstractItemView,
     QCheckBox,
@@ -17,6 +17,7 @@ from PyQt6.QtWidgets import (
     QHeaderView,
     QLabel,
     QListWidget,
+    QListWidgetItem,
     QMainWindow,
     QMessageBox,
     QPushButton,
@@ -30,6 +31,7 @@ from PyQt6.QtWidgets import (
 from resource_utils import resource_path
 
 from .qr_widget import QrCodeWidget
+from .theme import DANGER
 from .store import Scan
 
 COLUMNS = ["Empfangen", "Sendungsnummer", "Paketdienst", "Gerät"]
@@ -289,8 +291,11 @@ class MainWindow(QMainWindow):
     def set_db_mode(self, text: str, status: str) -> None:
         _set_status(self.db_label, f"● {text}", status)
 
-    def add_activity(self, text: str) -> None:
-        self.activity_list.insertItem(0, f"{datetime.now():%H:%M:%S}  {text}")
+    def add_activity(self, text: str, warning: bool = False) -> None:
+        item = QListWidgetItem(f"{datetime.now():%H:%M:%S}  {'⚠ ' if warning else ''}{text}")
+        if warning:
+            item.setForeground(QColor(DANGER))
+        self.activity_list.insertItem(0, item)
 
     def set_pairing(self, addresses: list[str], selected: str, port: int, token: str, uri: str,
                     web_url: str = "") -> None:
