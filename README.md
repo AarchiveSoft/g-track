@@ -162,7 +162,7 @@ Each part has its own detailed README: **[android/README.md](android/README.md)*
 
 | | App | Desktop |
 |---|---|---|
-| **Tooling** | Android Studio (Ladybug or newer), JDK 17–21 | Python 3.12+ (developed on 3.14) |
+| **Tooling** | Android Studio (Ladybug or newer), JDK 17–21 | **64-bit** Python 3.12+ (developed on 3.14); PyQt6 and the ODBC driver need 64-bit |
 | **Runtime** | Android 8.0 (API 26) or newer, camera | Windows, 64-bit SQL Anywhere 16 ODBC driver |
 | **Network** | Phone and server in the same network | port 8765 open in the firewall (configurable) |
 
@@ -176,7 +176,7 @@ git clone <repository URL> G-Track
 
 ```bash
 cd G-Track/desktop
-python -m venv .venv
+py -3.14 -m venv .venv      # 64-bit Python; plain "python" may be another version
 .venv\Scripts\pip install -r requirements.txt
 .venv\Scripts\python gtrack_desktop.py
 ```
