@@ -40,7 +40,7 @@ class Config:
     # Width of do_stamm.o3_versand_tracking_nr; 0 = read it from the database.
     tracking_max_length: int = 0
     # Phone users: DB login -> {"name": friendly name, "token": personal token (created on pairing)}.
-    # Without "name", "aaron.hafner" is shown as "Aaron" and "f.mueller" as "F. Mueller".
+    # Without "name", "max.muster" is shown as "Max" and "f.mueller" as "F. Mueller".
     users: dict[str, dict[str, str]] = field(default_factory=dict)
     # Stock locations (art_proto.p2_lagerort) -> {"name": shown name, "token": shared-device token}.
     # A phone paired to a location lists that location's orders, regardless of who saved them.

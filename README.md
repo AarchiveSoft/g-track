@@ -26,7 +26,7 @@ The current mode is shown in the window header.
 In test mode every assignment logs what would happen, to the console and to `gtrack.log`:
 
 ```
-DRY RUN (assign 1Z999AA10123456784, by aaron.hafner) - nothing written:
+DRY RUN (assign 1Z999AA10123456784, by max.muster) - nothing written:
   UPDATE do_stamm SET o3_versand_tracking_nr = ? WHERE o1_ordernummer = ? AND COALESCE(o3_versand_tracking_nr, '') = ?
   params: ['JJD000390000000001, 1Z999AA10123456784', '240502', 'JJD000390000000001']
   cell: 'JJD000390000000001' -> 'JJD000390000000001, 1Z999AA10123456784'
@@ -62,7 +62,7 @@ Two more behaviours make repeats and undo safe:
   "tracking_max_length": 0,
   "web_page": true,
   "users": {
-    "joerg.badertscher": { "name": "Jörg" },
+    "joerg.beispiel": { "name": "Jörg" },
     "f.mueller":         { "name": "Franzi" }
   },
   "locations": {
@@ -79,7 +79,7 @@ Two more behaviours make repeats and undo safe:
   - *Standort:* the person's chip on the phone only offers this location. *alle* offers every location.
 
   These are stored as `"hidden": true`, `"name"` and `"location"` under `users`. Tokens are kept.
-- **`users`** is otherwise only needed for exceptions. Names are derived automatically: `aaron.hafner` becomes "Aaron",
+- **`users`** is otherwise only needed for exceptions. Names are derived automatically: `max.muster` becomes "Max",
   `f.mueller` becomes "F. Mueller", and `Frontdesk` stays "Frontdesk". Two people with the same first name get
   their last initial ("Lukas B."). Add an entry where that isn't right, for example umlauts (`joerg` → "Jörg").
   Logins come from the database (last 180 days) plus this list.
@@ -128,11 +128,11 @@ send `?user=`.
 ## Checking the SQL against the real database (read-only)
 
 ```bash
-.venv\Scripts\python check_db.py "DSN=a3" aaron.hafner
+.venv\Scripts\python check_db.py "DSN=a3" max.muster
 ```
 
 This prints the column width, users and recent orders, without writing anything. With an order number added
-(`... aaron.hafner 240512`) it also shows the dry-run statement for that order.
+(`... max.muster 240512`) it also shows the dry-run statement for that order.
 
 ## Protocol
 
@@ -140,7 +140,7 @@ Every request except the web page needs the header `X-Auth-Token`.
 
 | Request | Answer |
 |---|---|
-| `GET /ping` | `{"status":"ok","dryRun":true,"user":"aaron.hafner","userName":"Aaron"}` (`user` only with a personal token) |
+| `GET /ping` | `{"status":"ok","dryRun":true,"user":"max.muster","userName":"Max"}` (`user` only with a personal token) |
 | `POST /scan` with `scanId, trackingNumber, carrier, barcodeFormat, rawValue, scannedAt, device` | `{"status":"ok"}` or `"duplicate"`. Logs to CSV, unchanged from the first version |
 | `GET /orders` (`?user=` with the PC token, optional `&q=` search) | `{"orders":[{"orderNumber","addressId","firstName","lastName","zip","invoiceDate","shipping","trackingNumbers":[...]}]}`, newest first |
 | `POST /assign` with `{"orderNumber","trackingNumber","addressId"}` | `{"status":"ok"\|"already"\|"dry_run","trackingNumbers":[...],"dryRun":bool}` |

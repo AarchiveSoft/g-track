@@ -3,4 +3,10 @@ __pycache__/
 .pytest_cache/
 build/
 dist/
-.idea/workspace.xml
+
+# PyCharm project settings are personal (interpreter path etc.)
+.idea/
+
+# Local runtime data never belongs here (config.json with DB login lives in %LOCALAPPDATA%)
+config.json
+*.log

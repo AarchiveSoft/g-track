@@ -13,8 +13,8 @@ from .config import Config, new_token
 
 @dataclass(frozen=True)
 class User:
-    login: str  # as stored in do_stamm.o1_user_name_last_update, e.g. "aaron.hafner"
-    name: str  # shown on the phone / web page, e.g. "Aaron"
+    login: str  # as stored in do_stamm.o1_user_name_last_update, e.g. "max.muster"
+    name: str  # shown on the phone / web page, e.g. "Max"
     hidden: bool = False  # e.g. "Frontdesk": a shared PC login, not a person → not offered for pairing
     location: str = ""  # home stock location, e.g. "2"; "" = may switch to every location
 
@@ -38,7 +38,7 @@ class Location:
 
 
 def default_name(login: str) -> str:
-    """'aaron.hafner' -> 'Aaron', 'f.mueller' -> 'F. Mueller', 'Frontdesk' -> 'Frontdesk'."""
+    """'max.muster' -> 'Max', 'f.mueller' -> 'F. Mueller', 'Frontdesk' -> 'Frontdesk'."""
     first, _, last = login.partition(".")
     if not last:
         return login
@@ -48,7 +48,7 @@ def default_name(login: str) -> str:
 
 
 def _with_last_initial(login: str, name: str) -> str:
-    """'Lukas' for 'lukas.badertscher' -> 'Lukas B.' (used when two people share a first name)."""
+    """'Lukas' for 'lukas.beispiel' -> 'Lukas B.' (used when two people share a first name)."""
     _, _, last = login.partition(".")
     return f"{name} {last[:1].upper()}." if last else f"{name} ({login})"
 

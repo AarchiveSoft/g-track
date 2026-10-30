@@ -35,7 +35,7 @@ def first_order(api):
 # Real cell contents found in do_stamm.o3_versand_tracking_nr (hand-typed over the years).
 REAL_CELLS = [
     "AB per eMail gesendet",
-    "AUTO Urs",
+    "AUTO Max",
     "993710424210007312 / 13",
     "0608 0071448937 L",
     "99.37.104242.10008959, 99.37.104242.10008960",
@@ -180,33 +180,33 @@ def test_order_not_found_class():
 
 
 def test_personal_token_from_web_page(tmp_path):
-    api, _ = make_api(tmp_path, users={"aaron.hafner": {"name": "Aaron"}})
+    api, _ = make_api(tmp_path, users={"max.muster": {"name": "Max"}})
     index = call(api, "GET", "/", token="")
-    assert index.status == 200 and "Aaron" in index.body and "demo" in index.body  # config + DB users
+    assert index.status == 200 and "Max" in index.body and "demo" in index.body  # config + DB users
 
-    page = call(api, "GET", "/pair", token="", query={"user": "aaron.hafner"})
+    page = call(api, "GET", "/pair", token="", query={"user": "max.muster"})
     assert page.status == 200 and "<svg" in page.body
-    token = api.config.users["aaron.hafner"]["token"]
+    token = api.config.users["max.muster"]["token"]
     assert token and token in page.body
 
     # The personal token works and binds the user: no ?user= needed.
     ping = call(api, "GET", "/ping", token=token)
-    assert ping.body["user"] == "aaron.hafner" and ping.body["userName"] == "Aaron"
+    assert ping.body["user"] == "max.muster" and ping.body["userName"] == "Max"
     assert call(api, "GET", "/orders", token=token).status == 200
     assert call(api, "GET", "/pair", token="", query={"user": "nobody"}).status == 404
 
 
 def test_pairing_link_uses_browser_host(tmp_path, monkeypatch):
-    api, _ = make_api(tmp_path, users={"aaron.hafner": {"name": "Aaron"}})
+    api, _ = make_api(tmp_path, users={"max.muster": {"name": "Max"}})
     links = []
     monkeypatch.setattr("gtrack.web.qr_svg", lambda text: links.append(text) or "<svg/>")
-    call(api, "GET", "/pair", token="", query={"user": "aaron.hafner"}, host="gtrack.firma.local:8765")
-    call(api, "GET", "/pair", token="", query={"user": "aaron.hafner"}, host="")
-    call(api, "GET", "/pair", token="", query={"user": "aaron.hafner"}, host="localhost:8765")
+    call(api, "GET", "/pair", token="", query={"user": "max.muster"}, host="gtrack.firma.local:8765")
+    call(api, "GET", "/pair", token="", query={"user": "max.muster"}, host="")
+    call(api, "GET", "/pair", token="", query={"user": "max.muster"}, host="localhost:8765")
     first, fallback, local = (parse_qs(urlsplit(link).query) for link in links)
     assert local["host"] == ["10.0.0.5"]  # "localhost" would point the phone at itself
-    assert first["host"] == ["gtrack.firma.local"] and first["user"] == ["aaron.hafner"]
-    assert first["userName"] == ["Aaron"] and first["token"] == [api.config.users["aaron.hafner"]["token"]]
+    assert first["host"] == ["gtrack.firma.local"] and first["user"] == ["max.muster"]
+    assert first["userName"] == ["Max"] and first["token"] == [api.config.users["max.muster"]["token"]]
     assert fallback["host"] == ["10.0.0.5"]  # no Host header: the PC's own address
 
 
@@ -225,10 +225,10 @@ def test_users_endpoint(tmp_path):
 def test_friendly_default_names_and_clashes(tmp_path):
     from gtrack.users import default_name
 
-    assert default_name("aaron.hafner") == "Aaron"
+    assert default_name("max.muster") == "Max"
     assert default_name("f.mueller") == "F. Mueller"
     assert default_name("Frontdesk") == "Frontdesk"
-    api, _ = make_api(tmp_path, users={"lukas.badertscher": {}, "lukas.meier": {}, "joerg.b": {"name": "Jörg"}})
+    api, _ = make_api(tmp_path, users={"lukas.beispiel": {}, "lukas.meier": {}, "joerg.b": {"name": "Jörg"}})
     names = [u.name for u in api.users.users()]
     assert names == ["Jörg", "Lukas B.", "Lukas M."]
 
@@ -262,37 +262,37 @@ def test_location_token_scopes_orders_and_actor(tmp_path):
 
 
 def test_personal_token_can_switch_to_location(tmp_path):
-    api, events = make_api(tmp_path, users={"aaron.hafner": {}})
-    call(api, "GET", "/pair", token="", query={"user": "aaron.hafner"})
-    token = api.config.users["aaron.hafner"]["token"]
+    api, events = make_api(tmp_path, users={"max.muster": {}})
+    call(api, "GET", "/pair", token="", query={"user": "max.muster"})
+    token = api.config.users["max.muster"]["token"]
 
     mine = call(api, "GET", "/orders", token=token).body
-    assert mine["user"] == "aaron.hafner"
+    assert mine["user"] == "max.muster"
     assert mine["availableLocations"] == [{"id": "1", "name": "Bern"}, {"id": "2", "name": "Zürich"}]
     zurich = call(api, "GET", "/orders", token=token, query={"location": "2"}).body
     assert zurich["location"] == "2" and "user" not in zurich
 
     first = zurich["orders"][0]
     call(api, "POST", "/assign", {"orderNumber": first["orderNumber"], "trackingNumber": "06085106201938"}, token=token)
-    assert "(aaron.hafner)" in events.order_changes[0]  # still logged as the person
+    assert "(max.muster)" in events.order_changes[0]  # still logged as the person
     assert "DPD 06085106201938" in events.order_changes[0]
 
 
 def test_home_location_limits_switch_options(tmp_path):
-    api, _ = make_api(tmp_path, users={"aaron.hafner": {"location": "2"}, "kurt.stoeckli": {}})
-    for login in ("aaron.hafner", "kurt.stoeckli"):
+    api, _ = make_api(tmp_path, users={"max.muster": {"location": "2"}, "kurt.muster": {}})
+    for login in ("max.muster", "kurt.muster"):
         call(api, "GET", "/pair", token="", query={"user": login})
-    aaron = api.config.users["aaron.hafner"]["token"]
-    kurt = api.config.users["kurt.stoeckli"]["token"]
+    max_token = api.config.users["max.muster"]["token"]
+    kurt = api.config.users["kurt.muster"]["token"]
 
-    assert call(api, "GET", "/orders", token=aaron).body["availableLocations"] == [{"id": "2", "name": "Zürich"}]
+    assert call(api, "GET", "/orders", token=max_token).body["availableLocations"] == [{"id": "2", "name": "Zürich"}]
     assert len(call(api, "GET", "/orders", token=kurt).body["availableLocations"]) == 2  # no home: all
 
 
 def test_hidden_users_are_not_offered(tmp_path):
-    api, _ = make_api(tmp_path, users={"Frontdesk": {"hidden": True}, "aaron.hafner": {}})
+    api, _ = make_api(tmp_path, users={"Frontdesk": {"hidden": True}, "max.muster": {}})
     index = call(api, "GET", "/", token="").body
-    assert "Frontdesk" not in index and "Aaron" in index
+    assert "Frontdesk" not in index and "Max" in index
     assert call(api, "GET", "/pair", token="", query={"user": "Frontdesk"}).status == 404
     assert "Frontdesk" not in [u["login"] for u in call(api, "GET", "/users").body["users"]]
 
@@ -300,19 +300,19 @@ def test_hidden_users_are_not_offered(tmp_path):
 def test_user_settings_roundtrip(tmp_path):
     from gtrack.users import UserSettings
 
-    api, _ = make_api(tmp_path, users={"aaron.hafner": {"token": "abcdef0123456789"}})
-    rows = {r.login: r for r in api.users.settings_rows(["Frontdesk", "joerg.badertscher"])}
-    assert rows["aaron.hafner"].paired and rows["joerg.badertscher"].default_name == "Joerg"
+    api, _ = make_api(tmp_path, users={"max.muster": {"token": "abcdef0123456789"}})
+    rows = {r.login: r for r in api.users.settings_rows(["Frontdesk", "joerg.beispiel"])}
+    assert rows["max.muster"].paired and rows["joerg.beispiel"].default_name == "Joerg"
 
     api.users.apply_settings([
-        UserSettings("aaron.hafner", "", "Aaron", hidden=False, location="2", paired=True),
+        UserSettings("max.muster", "", "Max", hidden=False, location="2", paired=True),
         UserSettings("Frontdesk", "", "Frontdesk", hidden=True, location="", paired=False),
-        UserSettings("joerg.badertscher", "Jörg", "Joerg", hidden=False, location="1", paired=False),
+        UserSettings("joerg.beispiel", "Jörg", "Joerg", hidden=False, location="1", paired=False),
     ])
     users = api.config.users
-    assert users["aaron.hafner"] == {"token": "abcdef0123456789", "location": "2"}  # token kept
+    assert users["max.muster"] == {"token": "abcdef0123456789", "location": "2"}  # token kept
     assert users["Frontdesk"] == {"hidden": True}
-    assert users["joerg.badertscher"] == {"name": "Jörg", "location": "1"}
+    assert users["joerg.beispiel"] == {"name": "Jörg", "location": "1"}
 
     api.users.apply_settings([UserSettings("Frontdesk", "", "Frontdesk", False, "", False)])
     assert "Frontdesk" not in users  # nothing left to remember
@@ -337,8 +337,8 @@ def test_carrier_detection_and_links():
 
 
 def test_bare_computer_name_falls_back_to_ip(tmp_path, monkeypatch):
-    api, _ = make_api(tmp_path, users={"aaron.hafner": {}})
+    api, _ = make_api(tmp_path, users={"max.muster": {}})
     links = []
     monkeypatch.setattr("gtrack.web.qr_svg", lambda text: links.append(text) or "<svg/>")
-    call(api, "GET", "/pair", token="", query={"user": "aaron.hafner"}, host="SERVER01:8765")
+    call(api, "GET", "/pair", token="", query={"user": "max.muster"}, host="SERVER01:8765")
     assert parse_qs(urlsplit(links[0]).query)["host"] == ["10.0.0.5"]

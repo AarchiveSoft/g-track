@@ -1,7 +1,7 @@
 """Read-only check of the order queries against the real database. Writes nothing.
 
 Usage:
-    .venv\\Scripts\\python check_db.py "DSN=a3" aaron.hafner [order number] [tracking number]
+    .venv\\Scripts\\python check_db.py "DSN=a3" max.muster [order number] [tracking number]
     .venv\\Scripts\\python check_db.py "DSN=a3" location:2      (orders of stock location 2)
 
 Prints the tracking column width, users seen in the last 180 days and the recent orders (last 7 days)
