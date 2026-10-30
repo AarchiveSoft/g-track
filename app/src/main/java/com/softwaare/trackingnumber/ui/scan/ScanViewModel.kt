@@ -8,6 +8,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.google.mlkit.vision.barcode.common.Barcode
 import com.softwaare.trackingnumber.R
 import com.softwaare.trackingnumber.TrackingApp
+import com.softwaare.trackingnumber.data.Assignment
 import com.softwaare.trackingnumber.data.ScanEntity
 import com.softwaare.trackingnumber.data.ScanRepository
 import com.softwaare.trackingnumber.delivery.DeliveryScheduler
@@ -15,6 +16,7 @@ import com.softwaare.trackingnumber.orders.LocationOption
 import com.softwaare.trackingnumber.orders.OrderClient
 import com.softwaare.trackingnumber.orders.OrderResult
 import com.softwaare.trackingnumber.orders.OrderSummary
+import com.softwaare.trackingnumber.scan.Carrier
 import com.softwaare.trackingnumber.scan.PairingInfo
 import com.softwaare.trackingnumber.scan.PairingLink
 import com.softwaare.trackingnumber.scan.ParsedTrackingNumber
@@ -51,6 +53,8 @@ data class ScanCandidate(
     val scopeLocation: LocationOption? = null,
     /** Locations this phone may switch to; empty on shared (location-paired) phones → no chips. */
     val availableLocations: List<LocationOption> = emptyList(),
+    /** Set when assigning a scan from History ("assign later"): update that row, don't add a new one. */
+    val existingScanId: Long? = null,
 )
 
 data class ScanUiState(
@@ -146,9 +150,16 @@ class ScanViewModel(
             val number = candidate.parsed.trackingNumber
             when (val result = orderClient.assign(settings.current(), order, number)) {
                 is OrderResult.Ok -> {
-                    // Also keep the scan locally (History) and log it on the PC, as before.
-                    scans.add(candidate.parsed, candidate.barcodeFormat)
-                    scheduler.enqueue()
+                    // Remember the order with the scan, so History can show it and offer undo.
+                    val assignment = Assignment(order.orderNumber, order.addressId, order.displayName)
+                    val existing = candidate.existingScanId
+                    if (existing != null) {
+                        scans.setAssignment(existing, assignment)
+                    } else {
+                        // New scan: keep it locally (History) and log it on the PC, as before.
+                        scans.add(candidate.parsed, candidate.barcodeFormat, assignment)
+                        scheduler.enqueue()
+                    }
                     rememberHandled(number)
                     val outcome = result.value
                     val message = when {
@@ -170,8 +181,34 @@ class ScanViewModel(
     /** Server unreachable or order not in the list: keep the scan and assign it later. */
     fun assignLater() {
         val candidate = _uiState.value.candidate ?: return
+        if (candidate.existingScanId != null) {
+            // Opened from History: the scan is already stored there, just close the list.
+            dismiss()
+            return
+        }
         viewModelScope.launch {
             submit(candidate, UiText.Res(R.string.scan_saved_for_later, candidate.parsed.trackingNumber))
+        }
+    }
+
+    /** "Zuordnen" in History: opens the order list for a scan that has no order yet. */
+    fun assignExisting(scan: ScanEntity) {
+        viewModelScope.launch {
+            if (!settings.current().hasOrderScope) {
+                _uiState.update { it.copy(message = UiText.Res(R.string.orders_no_user)) }
+                return@launch
+            }
+            val parsed = ParsedTrackingNumber(
+                trackingNumber = scan.trackingNumber,
+                carrier = Carrier.entries.find { it.name == scan.carrier } ?: Carrier.UNKNOWN,
+                rawValue = scan.rawValue,
+            )
+            val candidate = ScanCandidate(
+                parsed, scan.barcodeFormat, previous = null,
+                orders = OrdersState.Loading, existingScanId = scan.id,
+            )
+            _uiState.update { it.copy(candidate = candidate, showManualEntry = false) }
+            loadOrders(scan.trackingNumber)
         }
     }
 

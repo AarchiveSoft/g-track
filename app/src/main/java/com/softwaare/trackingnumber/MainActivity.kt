@@ -23,7 +23,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import com.softwaare.trackingnumber.ui.history.HistoryScreen
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.softwaare.trackingnumber.ui.scan.ScanScreen
+import com.softwaare.trackingnumber.ui.scan.ScanViewModel
 import com.softwaare.trackingnumber.ui.settings.SettingsScreen
 import com.softwaare.trackingnumber.ui.theme.TrackingTheme
 
@@ -55,10 +57,19 @@ class MainActivity : ComponentActivity() {
                     },
                 ) { padding ->
                     val content = Modifier.padding(padding)
+                    // Same instance the scan tab uses (both are scoped to this activity).
+                    val scanViewModel: ScanViewModel = viewModel(factory = ScanViewModel.Factory)
                     when (tab) {
                         // The camera is only bound while the scan tab is shown.
-                        Tab.SCAN -> ScanScreen(content)
-                        Tab.HISTORY -> HistoryScreen(content)
+                        Tab.SCAN -> ScanScreen(content, scanViewModel)
+                        Tab.HISTORY -> HistoryScreen(
+                            content,
+                            // "Zuordnen" on a saved scan: open the order list in the scan tab.
+                            onAssign = { scan ->
+                                scanViewModel.assignExisting(scan)
+                                tab = Tab.SCAN
+                            },
+                        )
                         Tab.SETTINGS -> SettingsScreen(content)
                     }
                 }

@@ -104,8 +104,11 @@ fun ScanScreen(
     val toneGenerator =
         remember { runCatching { ToneGenerator(AudioManager.STREAM_NOTIFICATION, 80) }.getOrNull() }
     DisposableEffect(Unit) { onDispose { toneGenerator?.release() } }
-    LaunchedEffect(state.candidate) {
-        if (state.candidate != null) toneGenerator?.startTone(ToneGenerator.TONE_PROP_BEEP, 150)
+    // Beep once per new scan: keyed on the number, not the whole card (which changes on every tap),
+    // and not when the list was opened from History.
+    val beepFor = state.candidate?.takeIf { it.existingScanId == null }?.parsed?.trackingNumber
+    LaunchedEffect(beepFor) {
+        if (beepFor != null) toneGenerator?.startTone(ToneGenerator.TONE_PROP_BEEP, 150)
     }
 
     // Paired with a personal code: pick the order full screen. The camera is released meanwhile.

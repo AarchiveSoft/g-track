@@ -28,6 +28,11 @@ data class LocationOption(val id: String, val name: String)
 /** One answer of GET /orders: the orders, plus where a personal phone could switch to. */
 data class OrderPage(val orders: List<OrderSummary>, val availableLocations: List<LocationOption>)
 
+/** Answer of POST /check: is the number still in the order? status = present, missing or unknown. */
+data class CheckResult(val orderNumber: String, val trackingNumber: String, val status: String) {
+    val isMissing: Boolean get() = status == "missing"
+}
+
 data class AssignOutcome(val status: String, val trackingNumbers: List<String>, val dryRun: Boolean)
 
 sealed interface OrderResult<out T> {

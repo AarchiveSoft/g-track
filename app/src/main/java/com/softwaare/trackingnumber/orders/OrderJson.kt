@@ -21,6 +21,14 @@ object OrderJson {
         )
     }
 
+    fun parseCheck(body: String): List<CheckResult> {
+        val array = JSONObject(body).getJSONArray("results")
+        return List(array.length()) { i ->
+            val r = array.getJSONObject(i)
+            CheckResult(r.getString("orderNumber"), r.getString("trackingNumber"), r.getString("status"))
+        }
+    }
+
     fun parseOutcome(body: String): AssignOutcome {
         val json = JSONObject(body)
         return AssignOutcome(json.getString("status"),

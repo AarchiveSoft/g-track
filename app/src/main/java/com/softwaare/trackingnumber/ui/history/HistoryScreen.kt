@@ -12,13 +12,20 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -32,45 +39,100 @@ import com.softwaare.trackingnumber.R
 import com.softwaare.trackingnumber.data.DeliveryStatus
 import com.softwaare.trackingnumber.data.ScanEntity
 import com.softwaare.trackingnumber.scan.Carrier
+import com.softwaare.trackingnumber.ui.asString
 import com.softwaare.trackingnumber.ui.formatTimestamp
 
+/** @param onAssign "Zuordnen" on a scan without order: opens the order list (scan tab). */
 @Composable
 fun HistoryScreen(
     modifier: Modifier = Modifier,
+    onAssign: (ScanEntity) -> Unit = {},
     viewModel: HistoryViewModel = viewModel(factory = HistoryViewModel.Factory)
 ) {
     val items by viewModel.items.collectAsStateWithLifecycle()
+    val canAssign by viewModel.canAssign.collectAsStateWithLifecycle()
+    val undoing by viewModel.undoing.collectAsStateWithLifecycle()
+    val message by viewModel.message.collectAsStateWithLifecycle()
+    val lost by viewModel.lost.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
-    if (items.isEmpty()) {
-        Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text(
-                stringResource(R.string.history_no_scans_yet),
-                style = MaterialTheme.typography.bodyLarge
-            )
+    // Each time History is opened: are recent assignments still in the ERP?
+    LaunchedEffect(Unit) { viewModel.checkAssignments() }
+
+    val snackbarHostState = remember { SnackbarHostState() }
+    val messageText = message?.asString()
+    LaunchedEffect(messageText) {
+        messageText?.let {
+            snackbarHostState.showSnackbar(it)
+            viewModel.messageShown()
         }
-        return
     }
 
-    LazyColumn(
-        modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        items(items, key = { it.id }) { scan ->
-            ScanRow(
-                scan = scan,
-                onSendAgain = { viewModel.sendAgain(scan) },
-                onShare = { share(context, scan) },
-                onDelete = { viewModel.delete(scan) },
+    // Undo changes the ERP, so it asks first.
+    var confirmUndo by remember { mutableStateOf<ScanEntity?>(null) }
+    confirmUndo?.let { scan ->
+        AlertDialog(
+            onDismissRequest = { confirmUndo = null },
+            title = { Text(stringResource(R.string.history_undo_title)) },
+            text = {
+                Text(stringResource(R.string.history_undo_message, scan.trackingNumber, scan.assignedOrder.orEmpty()))
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    viewModel.unassign(scan)
+                    confirmUndo = null
+                }) { Text(stringResource(R.string.history_undo)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmUndo = null }) { Text(stringResource(R.string.scan_cancel)) }
+            },
+        )
+    }
+
+    Box(modifier.fillMaxSize()) {
+        if (items.isEmpty()) {
+            Text(
+                stringResource(R.string.history_no_scans_yet),
+                style = MaterialTheme.typography.bodyLarge,
+                modifier = Modifier.align(Alignment.Center),
             )
+        } else {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                items(items, key = { it.id }) { scan ->
+                    ScanRow(
+                        scan = scan,
+                        canAssign = canAssign,
+                        undoing = undoing == scan.id,
+                        lostInErp = scan.id in lost,
+                        onUndo = { confirmUndo = scan },
+                        onAssign = { onAssign(scan) },
+                        onReassign = { viewModel.reassign(scan) },
+                        onForget = { viewModel.forgetAssignment(scan) },
+                        onSendAgain = { viewModel.sendAgain(scan) },
+                        onShare = { share(context, scan) },
+                        onDelete = { viewModel.delete(scan) },
+                    )
+                }
+            }
         }
+        SnackbarHost(snackbarHostState, Modifier.align(Alignment.BottomCenter))
     }
 }
 
 @Composable
 private fun ScanRow(
     scan: ScanEntity,
+    canAssign: Boolean,
+    undoing: Boolean,
+    lostInErp: Boolean,
+    onUndo: () -> Unit,
+    onAssign: () -> Unit,
+    onReassign: () -> Unit,
+    onForget: () -> Unit,
     onSendAgain: () -> Unit,
     onShare: () -> Unit,
     onDelete: () -> Unit
@@ -99,6 +161,11 @@ private fun ScanRow(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.error
                 )
+            }
+            if (lostInErp) {
+                LostAssignmentRow(scan = scan, busy = undoing, onReassign = onReassign, onForget = onForget)
+            } else {
+                AssignmentRow(scan = scan, canAssign = canAssign, undoing = undoing, onUndo = onUndo, onAssign = onAssign)
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                 TextButton(onClick = onShare) { Text(stringResource(R.string.history_share)) }

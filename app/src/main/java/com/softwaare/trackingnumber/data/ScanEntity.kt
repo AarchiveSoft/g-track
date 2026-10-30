@@ -31,7 +31,17 @@ data class ScanEntity(
     val deliveredAt: Long? = null,
     val attempts: Int = 0,
     val lastError: String? = null,
+    /** Order the number was written into (via G-Track Desktop); null = not assigned (yet). */
+    val assignedOrder: String? = null,
+    /** Customer id of that order; the server checks it again on undo. */
+    val assignedAddressId: String? = null,
+    /** Customer name at assignment time, for the history list. */
+    val assignedCustomer: String? = null,
+    val assignedAt: Long? = null,
 )
+
+/** Which order a scan was assigned to. */
+data class Assignment(val orderNumber: String, val addressId: String, val customer: String)
 
 class Converters {
     @TypeConverter

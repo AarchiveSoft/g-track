@@ -10,6 +10,7 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 import java.io.IOException
@@ -30,21 +31,38 @@ class OrderClient(private val client: OkHttpClient) {
     }
 
     suspend fun assign(settings: AppSettings, order: OrderSummary, trackingNumber: String) =
-        change("assign", settings, order, trackingNumber)
+        change("assign", settings, order.orderNumber, order.addressId, trackingNumber)
 
-    suspend fun unassign(settings: AppSettings, order: OrderSummary, trackingNumber: String) =
-        change("unassign", settings, order, trackingNumber)
+    /** Write again from History after the ERP overwrote it (same data the undo uses). */
+    suspend fun reassign(settings: AppSettings, orderNumber: String, addressId: String, trackingNumber: String) =
+        change("assign", settings, orderNumber, addressId, trackingNumber)
+
+    /** Are these (order number, tracking number) pairs still in the ERP? */
+    suspend fun check(settings: AppSettings, items: List<Pair<String, String>>): OrderResult<List<CheckResult>> {
+        val array = JSONArray()
+        items.forEach { (order, number) ->
+            array.put(JSONObject().put("orderNumber", order).put("trackingNumber", number))
+        }
+        val body = JSONObject().put("items", array).toString().toRequestBody(JSON)
+        val url = baseUrl(settings).newBuilder().addPathSegment("check").build()
+        return execute(Request.Builder().url(url).post(body), settings, OrderJson::parseCheck)
+    }
+
+    /** Undo: only needs what History stored (order number and customer id), not the whole order. */
+    suspend fun unassign(settings: AppSettings, orderNumber: String, addressId: String, trackingNumber: String) =
+        change("unassign", settings, orderNumber, addressId, trackingNumber)
 
     private suspend fun change(
         path: String,
         settings: AppSettings,
-        order: OrderSummary,
+        orderNumber: String,
+        addressId: String,
         trackingNumber: String,
     ): OrderResult<AssignOutcome> {
         val body = JSONObject()
-            .put("orderNumber", order.orderNumber)
+            .put("orderNumber", orderNumber)
             .put("trackingNumber", trackingNumber)
-            .put("addressId", order.addressId)  // the server checks it matches the order
+            .put("addressId", addressId)  // the server checks it matches the order
             .toString()
             .toRequestBody(JSON)
         val url = baseUrl(settings).newBuilder().addPathSegment(path).build()
