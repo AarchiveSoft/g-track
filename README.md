@@ -41,11 +41,36 @@ G-Track has two parts:
 - **G-Track Desktop.** A small server on an always-on machine. It is the only part that talks to the ERP database,
   so database credentials never leave the server. It also pairs phones and reports anything that goes wrong.
 
+### The app
+
+<table>
+  <tr>
+    <td width="25%" valign="top" align="center">
+      <img src="docs/assets/screenshots/app-scan.jpg" alt="Scanner with aiming frame, torch and manual entry">
+      <br><sub><b>1 · Scan</b><br>aim at the label barcode</sub>
+    </td>
+    <td width="25%" valign="top" align="center">
+      <img src="docs/assets/screenshots/app-orders.png" alt="Order list after a scan, with filter chips and search">
+      <br><sub><b>2 · Pick the order</b><br>own orders or the location's</sub>
+    </td>
+    <td width="25%" valign="top" align="center">
+      <img src="docs/assets/screenshots/app-history.png" alt="History with scans waiting to be assigned">
+      <br><sub><b>3 · History</b><br>assign later, undo</sub>
+    </td>
+    <td width="25%" valign="top" align="center">
+      <img src="docs/assets/screenshots/app-settings.png" alt="Settings with the read-only connection card">
+      <br><sub><b>Settings</b><br>paired once via QR code</sub>
+    </td>
+  </tr>
+</table>
+
+### G-Track Desktop
+
 <table>
   <tr>
     <td width="62%" valign="top">
       <img src="docs/assets/screenshots/desktop-window.png" alt="G-Track Desktop: received numbers, assignments and a watchdog warning">
-      <p align="center"><sub><b>G-Track Desktop</b>: received numbers, assignments, a red watchdog warning</sub></p>
+      <p align="center"><sub><b>Server window</b>: received numbers, assignments, a red watchdog warning</sub></p>
     </td>
     <td width="38%" valign="top">
       <img src="docs/assets/screenshots/pairing-code.png" alt="Personal pairing code on the internal web page">
@@ -54,7 +79,7 @@ G-Track has two parts:
   </tr>
 </table>
 
-<sub>Screenshots use demo data.</sub>
+<sub>Desktop screenshots use demo data; customer details in the app screenshots are redacted.</sub>
 
 ## Features
 
