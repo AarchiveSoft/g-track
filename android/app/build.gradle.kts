@@ -13,8 +13,9 @@ android {
         applicationId = "com.softwaare.trackingnumber"
         minSdk = 26
         targetSdk = 35
+        // Every release needs a higher versionCode, or Android refuses to install it over the old one.
         versionCode = 1
-        versionName = "0.1.0"
+        versionName = "1.0.0"
     }
 
     buildTypes {
