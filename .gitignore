@@ -1,0 +1,9 @@
+# OS files (each part has its own .gitignore for its tools)
+.DS_Store
+Thumbs.db
+
+# Signing keys and local config, wherever they end up
+*.jks
+*.keystore
+keystore.properties
+config.json
