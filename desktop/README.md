@@ -222,6 +222,16 @@ hands back to the background. Only one copy can own the port and the files at a 
 activity and watchdog warnings go to `gtrack.log`; the phones show watchdog warnings in *History* either way.
 Pending watchdog re-checks are kept in memory, so they're lost when the window takes over or the server restarts.
 
+**Editing `config.json` by hand** on the server: the task starts G-Track every 5 minutes, which can happen between
+stopping it and saving, and it would then run with the old file. So disable the task first (admin PowerShell):
+
+```powershell
+Disable-ScheduledTask G-Track | Out-Null; Stop-ScheduledTask G-Track
+# edit C:\ProgramData\G-Track\config.json (UTF-8)
+Enable-ScheduledTask G-Track | Out-Null; Start-ScheduledTask G-Track
+Get-Content C:\ProgramData\G-Track\gtrack.log -Tail 1 -Encoding UTF8   # shows the database mode
+```
+
 From source, `--minimized` starts in the tray only, and `--background` runs like the task. Without the task (source
 runs, other PCs) closing the window keeps the receiver running in the tray; quit via the tray menu.
 
