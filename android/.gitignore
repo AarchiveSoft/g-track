@@ -1,0 +1,31 @@
+# Gradle / Android
+.gradle/
+build/
+local.properties
+.externalNativeBuild/
+.cxx/
+.kotlin/
+captures/
+*.apk
+*.aab
+!gradle/wrapper/gradle-wrapper.jar
+
+# Signing keys: never commit, keep them in a password manager / separate backup
+*.jks
+*.keystore
+keystore.properties
+
+# Android Studio / IntelliJ
+.idea/
+*.iml
+*.iws
+*.ipr
+out/
+
+# JVM crash and replay logs (e.g. "insufficient memory" while building)
+hs_err_pid*.log
+replay_pid*.log
+
+# OS
+.DS_Store
+Thumbs.db

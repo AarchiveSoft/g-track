@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    The desktop receiver runs on a PC in the local network and is addressed by IP,
+    which cannot be whitelisted per-domain here, so cleartext HTTP is allowed globally.
+    TODO: switch the receiver to HTTPS (self-signed cert + pinning) before wider rollout.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>

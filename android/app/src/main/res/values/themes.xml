@@ -1,0 +1,4 @@
+<resources>
+    <!-- Window theme only; all in-app styling is done by Compose (ui/theme/Theme.kt). -->
+    <style name="Theme.TrackingNumber" parent="android:Theme.Material.Light.NoActionBar" />
+</resources>

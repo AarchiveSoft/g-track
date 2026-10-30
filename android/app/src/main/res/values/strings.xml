@@ -1,0 +1,102 @@
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="app_name" translatable="false">G-Track</string>
+    <string name="tab_scan">Scan</string>
+    <string name="tab_history">History</string>
+    <string name="tab_settings">Settings</string>
+    <string name="history_no_scans_yet">No scans yet</string>
+    <string name="history_retrying">Retrying (%1$d)</string>
+    <string name="history_pending">Pending</string>
+    <string name="history_sent_via">Sent via %1$s</string>
+    <string name="history_failed">Failed</string>
+    <string name="history_share_tracking_number">Share tracking number</string>
+    <string name="history_share">Share</string>
+    <string name="history_send_again">Send again</string>
+    <string name="history_delete">Delete</string>
+    <string name="carrier_ups" translatable="false">UPS</string>
+    <string name="carrier_dhl" translatable="false">DHL</string>
+    <string name="carrier_dpd" translatable="false">DPD</string>
+    <string name="carrier_usps" translatable="false">USPS</string>
+    <string name="carrier_amazon" translatable="false">Amazon Logistics</string>
+    <string name="carrier_postal_s10">Postal (UPU S10)</string>
+    <string name="carrier_sscc" translatable="false" tools:ignore="Typos">GS1 SSCC</string>
+    <string name="carrier_unknown">Unknown</string>
+    <string name="history_carrier_and_timestamp" translatable="false">%1$s · %2$s</string>
+    <string name="scan_camera_needed_prompt">Camera access is needed to scan labels.</string>
+    <string name="scan_camera_permission_grant">Grant camera access</string>
+    <string name="scan_toggle_flashlight">Toggle flashlight</string>
+    <string name="scan_camera_instruction">Point the camera at the label barcode</string>
+    <string name="scan_enter_number_manually">Enter number manually</string>
+    <string name="scan_tracking_number_detected">Tracking number detected</string>
+    <string name="scan_carrier_unknown">Carrier unknown · %1$s</string>
+    <string name="scan_already_scanned_on_timestamp">Already scanned on %1$s (%2$s)</string>
+    <string name="scan_rescan">Rescan</string>
+    <string name="scan_send_anyway">Send anyway</string>
+    <string name="scan_send">Send</string>
+    <string name="scan_enter_tracking_number_prompt">Enter tracking number</string>
+    <string name="scan_8_40_letters_digits_expected_hint">8–40 letters/digits expected</string>
+    <string name="scan_ok" translatable="false">OK</string>
+    <string name="scan_cancel">Cancel</string>
+    <string name="scan_probably_carriername_and_format">Probably %1$s · %2$s</string>
+    <string name="settings_general">General</string>
+    <string name="settings_device_name_blank_phone_model">Device name (blank = phone model)</string>
+    <string name="settings_confirm_each_scan_before_sending">Confirm each scan before sending</string>
+    <string name="settings_desktop_receiver_tried_first">Desktop receiver (tried first)</string>
+    <string name="settings_send_to_desktop">Send to desktop</string>
+    <string name="settings_pc_address_ip_or_hostname">PC address (IP or hostname)</string>
+    <string name="settings_token_shown_by_the_receiver_script">Token (shown by the receiver script)</string>
+    <string name="settings_test_connection">Test connection</string>
+    <string name="settings_port" translatable="false">Port</string>
+    <string name="settings_save">Save</string>
+    <string name="scan_queued">Queued %1$s</string>
+    <string name="settings_saved">Saved</string>
+    <string name="settings_desktop_test_ok">Desktop test OK</string>
+    <string name="scan_paired">Connected to %1$s</string>
+    <string name="pairing_title">Connect to PC?</string>
+    <string name="pairing_message" translatable="false">%1$s (%2$s)</string>
+    <string name="pairing_connect">Connect</string>
+    <string name="pairing_message_user">%1$s (%2$s) · as %3$s</string>
+    <string name="settings_signed_in_as">Signed in as %1$s</string>
+    <string name="settings_no_user">No user – scan your personal QR code</string>
+    <string name="orders_no_user">User not set</string>
+    <string name="orders_token_invalid">Token invalid - Rescan QR Code</string>
+    <string name="orders_unreachable">Server not available</string>
+    <string name="orders_bad_response">Unexpected Answer</string>
+    <string name="scan_assign">Assign</string>
+    <string name="scan_assign_later">Later</string>
+    <string name="scan_assigned">%1$s → order %2$s (%3$s)</string>
+    <string name="scan_assigned_test">Test mode: would be added to order %1$s</string>
+    <string name="scan_already_in_order">Already in order %1$s</string>
+    <string name="scan_saved_for_later">%1$s saved – assign later</string>
+    <string name="orders_loading">Loading orders...</string>
+    <string name="orders_empty">No recent orders</string>
+    <string name="orders_search_hint">Search name, order or postcode</string>
+    <string name="orders_retry">Try again</string>
+    <string name="orders_tap_to_select">Tap an order to select it</string>
+    <string name="orders_selected">Order %1$s · %2$s</string>
+    <string name="order_number_and_zip">Order %1$s · ZIP %2$s</string>
+    <string name="order_already_assigned">Already assigned</string>
+    <string name="order_existing_numbers">%1$d no. present</string>
+    <string name="carrier_swiss_post">Swiss Post</string>
+    <string name="pairing_message_location">%1$s (%2$s) · shared device %3$s</string>
+    <string name="settings_shared_device">Shared device · location %1$s</string>
+    <string name="history_lost_title">Removed in the ERP: order %1$s</string>
+    <string name="history_lost_hint">The order was probably open in the ERP and got saved.</string>
+    <string name="history_reassign">Assign again</string>
+    <string name="history_forget">Dismiss</string>
+    <string name="history_reassigned">%1$s assigned to order %2$s again</string>
+    <string name="history_undo">Undo</string>
+    <string name="history_undo_title">Undo assignment?</string>
+    <string name="history_undo_message">%1$s will be removed from order %2$s in the ERP.</string>
+    <string name="history_unassigned">%1$s removed from order %2$s</string>
+    <string name="history_unassigned_test">Test mode: would be removed from order %1$s</string>
+    <string name="history_assigned_to">Order %1$s · %2$s</string>
+    <string name="history_assign">Assign</string>
+    <string name="history_not_assigned">No order yet</string>
+    <string name="settings_connection">Connection</string>
+    <string name="settings_connected_to">Connected to %1$s</string>
+    <string name="settings_not_connected">Not connected</string>
+    <string name="settings_pair_hint">To connect or switch: scan the QR code in the Scan tab.</string>
+    <string name="settings_version" translatable="false">G-Track %1$s</string>
+    <string name="scope_mine">My Orders</string>
+    <string name="scope_location">Orders from %1$s</string>
+</resources>
