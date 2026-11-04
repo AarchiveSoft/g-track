@@ -17,21 +17,41 @@ import java.io.IOException
 
 class OrderClient(private val client: OkHttpClient) {
 
-    /** @param location null = the token's own scope; an id = that stock location (personal phones only). */
-    suspend fun recentOrders(settings: AppSettings, search: String = "", location: String? = null):
-            OrderResult<OrderPage> {
+    /**
+     * @param location null = the token's own scope; an id = that stock location (personal phones only).
+     * @param trackingNumber the scanned number (with [serviceCode] from a DPD label): the server then
+     *   marks each order with whether it would get a customer email ([OrderSummary.mail]).
+     */
+    suspend fun recentOrders(
+        settings: AppSettings,
+        search: String = "",
+        location: String? = null,
+        trackingNumber: String? = null,
+        serviceCode: String? = null,
+    ): OrderResult<OrderPage> {
         // The token decides whose orders the server returns; we only check that it's a scoped one.
         if (!settings.hasOrderScope) return OrderResult.Error(UiText.Res(R.string.orders_no_user))
         val url = baseUrl(settings).newBuilder()
             .addPathSegment("orders")
             .apply { if (search.isNotBlank()) addQueryParameter("q", search) }
             .apply { if (location != null) addQueryParameter("location", location) }
+            .apply { if (trackingNumber != null) addQueryParameter("trackingNumber", trackingNumber) }
+            .apply { if (serviceCode != null) addQueryParameter("serviceCode", serviceCode) }
             .build()
         return execute(Request.Builder().url(url).get(), settings, OrderJson::parsePage)
     }
 
-    suspend fun assign(settings: AppSettings, order: OrderSummary, trackingNumber: String) =
-        change("assign", settings, order.orderNumber, order.addressId, trackingNumber)
+    /**
+     * @param notify queue the customer email with the tracking link (if the server sends emails).
+     * @param serviceCode from the DPD label; lets the server tell DPD Classic from Comfort.
+     */
+    suspend fun assign(
+        settings: AppSettings,
+        order: OrderSummary,
+        trackingNumber: String,
+        notify: Boolean = false,
+        serviceCode: String? = null,
+    ) = change("assign", settings, order.orderNumber, order.addressId, trackingNumber, notify, serviceCode)
 
     /** Write again from History after the ERP overwrote it (same data the undo uses). */
     suspend fun reassign(settings: AppSettings, orderNumber: String, addressId: String, trackingNumber: String) =
@@ -52,17 +72,33 @@ class OrderClient(private val client: OkHttpClient) {
     suspend fun unassign(settings: AppSettings, orderNumber: String, addressId: String, trackingNumber: String) =
         change("unassign", settings, orderNumber, addressId, trackingNumber)
 
+    /** Stops a pending customer email (History). Fails if it was already sent. */
+    suspend fun cancelMail(settings: AppSettings, orderNumber: String, trackingNumber: String):
+            OrderResult<MailStatus> {
+        val body = JSONObject()
+            .put("orderNumber", orderNumber)
+            .put("trackingNumber", trackingNumber)
+            .toString()
+            .toRequestBody(JSON)
+        val url = baseUrl(settings).newBuilder().addPathSegment("mail").addPathSegment("cancel").build()
+        return execute(Request.Builder().url(url).post(body), settings, OrderJson::parseMailCancel)
+    }
+
     private suspend fun change(
         path: String,
         settings: AppSettings,
         orderNumber: String,
         addressId: String,
         trackingNumber: String,
+        notify: Boolean = false,
+        serviceCode: String? = null,
     ): OrderResult<AssignOutcome> {
         val body = JSONObject()
             .put("orderNumber", orderNumber)
             .put("trackingNumber", trackingNumber)
             .put("addressId", addressId)  // the server checks it matches the order
+            .put("notify", notify)
+            .apply { if (serviceCode != null) put("serviceCode", serviceCode) }
             .toString()
             .toRequestBody(JSON)
         val url = baseUrl(settings).newBuilder().addPathSegment(path).build()

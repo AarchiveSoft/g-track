@@ -14,6 +14,7 @@ object OrderJson {
         val locations = JSONObject(body).optJSONArray("availableLocations")
         return OrderPage(
             orders = parseOrders(body),
+            mail = parseMailState(JSONObject(body).optJSONObject("mail")),
             availableLocations = if (locations == null) emptyList() else List(locations.length()) { i ->
                 val loc = locations.getJSONObject(i)
                 LocationOption(loc.getString("id"), loc.getString("name"))
@@ -25,7 +26,8 @@ object OrderJson {
         val array = JSONObject(body).getJSONArray("results")
         return List(array.length()) { i ->
             val r = array.getJSONObject(i)
-            CheckResult(r.getString("orderNumber"), r.getString("trackingNumber"), r.getString("status"))
+            CheckResult(r.getString("orderNumber"), r.getString("trackingNumber"), r.getString("status"),
+                parseMail(r.optJSONObject("mail")))
         }
     }
 
@@ -33,8 +35,26 @@ object OrderJson {
         val json = JSONObject(body)
         return AssignOutcome(json.getString("status"),
             json.getJSONArray("trackingNumbers").toStrings(),
-            json.optBoolean("dryRun"))
+            json.optBoolean("dryRun"),
+            parseMail(json.optJSONObject("mail")))
     }
+
+    /** Answer of POST /mail/cancel. */
+    fun parseMailCancel(body: String): MailStatus = parseMail(JSONObject(body).optJSONObject("mail"))
+
+    // Optional everywhere: older G-Track Desktop versions don't send emails.
+    private fun parseMailState(o: JSONObject?) =
+        if (o == null) MailState() else MailState(o.optBoolean("enabled"), o.optBoolean("testMode"))
+
+    private fun parseMail(o: JSONObject?) = if (o == null) MailStatus() else MailStatus(
+        status = o.optString("status", "none"),
+        sendAt = o.nullableString("sendAt"),
+        sentAt = o.nullableString("sentAt"),
+        reason = o.nullableString("reason"),
+    )
+
+    // On Android, optString turns a JSON null into the text "null".
+    private fun JSONObject.nullableString(key: String): String? = if (isNull(key)) null else optString(key)
 
     fun errorMessage(body: String): String? =
         runCatching { JSONObject(body).optString("message") }.getOrNull()?.ifBlank { null }
@@ -52,6 +72,7 @@ object OrderJson {
         // Optional: older G-Track Desktop versions don't send it.
         locations = o.optJSONArray("locations")?.toStrings().orEmpty(),
         documentType = o.optString("documentType"),
+        mail = o.optJSONObject("mail")?.let { OrderMail(it.optBoolean("possible"), it.nullableString("reason")) },
     )
 
     private fun JSONArray.toStrings(): List<String> = List(length()) { getString(it) }

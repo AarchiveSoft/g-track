@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import time
 
+from .mail import describe as mail_mode
 from .pairing import local_ipv4_addresses
 from .services import build_services, db_mode
 from .store import Scan
@@ -44,6 +45,8 @@ def run() -> int:
         log.error("Cannot listen on port %s: %s", port, exc)
         return 1
     services.watchdog.start()
-    log.info("Running in the background. %s", db_mode(services.config, services.orders.dry_run)[0])
+    services.mail.start()
+    log.info("Running in the background. %s. %s", db_mode(services.config, services.orders.dry_run)[0],
+             mail_mode(services.config))
     while True:
         time.sleep(3600)  # sleep() (unlike Event.wait()) still lets Ctrl+C through in a console

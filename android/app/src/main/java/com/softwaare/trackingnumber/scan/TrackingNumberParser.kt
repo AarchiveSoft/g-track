@@ -23,6 +23,8 @@ data class ParsedTrackingNumber(
     val trackingNumber: String,
     val carrier: Carrier,
     val rawValue: String,
+    /** DPD label barcodes only: the 3-character service code (e.g. "328"); tells Classic from Comfort. */
+    val serviceCode: String? = null,
 )
 
 /**
@@ -47,7 +49,7 @@ object TrackingNumberParser {
      * The 2D (Aztec) code on the same label carries this string followed by more fields, so it is
      * searched for rather than matched against the whole content.
      */
-    private val DPD_LABEL = Regex("%[0-9A-Z]{7}(\\d{14})[0-9A-Z]{6}")
+    private val DPD_LABEL = Regex("%[0-9A-Z]{7}(\\d{14})([0-9A-Z]{3})[0-9A-Z]{3}")
 
     /** USPS IMpb: GS1 AI 420 + ZIP (5 or 9 digits) followed by the 22-digit tracking number. */
     private val USPS_420 = Regex("^420(?:\\d{5}|\\d{9})(9[1-5]\\d{20})$")
@@ -83,7 +85,7 @@ object TrackingNumberParser {
         if (trimmed.isEmpty()) return null
 
         DPD_LABEL.find(trimmed.uppercase())?.let {
-            return ParsedTrackingNumber(it.groupValues[1], Carrier.DPD, raw)
+            return ParsedTrackingNumber(it.groupValues[1], Carrier.DPD, raw, serviceCode = it.groupValues[2])
         }
 
         var cleaned = trimmed.replace(WHITESPACE_AND_CONTROL, "").uppercase()

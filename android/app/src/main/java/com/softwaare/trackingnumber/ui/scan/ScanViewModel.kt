@@ -13,6 +13,7 @@ import com.softwaare.trackingnumber.data.ScanEntity
 import com.softwaare.trackingnumber.data.ScanRepository
 import com.softwaare.trackingnumber.delivery.DeliveryScheduler
 import com.softwaare.trackingnumber.orders.LocationOption
+import com.softwaare.trackingnumber.orders.MailState
 import com.softwaare.trackingnumber.orders.OrderClient
 import com.softwaare.trackingnumber.orders.OrderResult
 import com.softwaare.trackingnumber.orders.OrderSummary
@@ -40,6 +41,16 @@ sealed interface OrdersState {
     data class Failed(val message: UiText) : OrdersState
 }
 
+/** What tapping "Zuordnen" does about the customer email. */
+enum class MailPrompt {
+    /** Just assign: emails are off, not possible for this order, or sent automatically. */
+    NONE,
+    /** "E-Mail manuell prüfen" is on: ask whether to send it. */
+    ASK,
+    /** An email would be sent, but the customer has no address: warn first. */
+    NO_EMAIL,
+}
+
 data class ScanCandidate(
     val parsed: ParsedTrackingNumber,
     val barcodeFormat: String,
@@ -55,7 +66,24 @@ data class ScanCandidate(
     val availableLocations: List<LocationOption> = emptyList(),
     /** Set when assigning a scan from History ("assign later"): update that row, don't add a new one. */
     val existingScanId: Long? = null,
-)
+    /** Whether the server sends customer emails (from the order list). */
+    val mail: MailState = MailState(),
+    /** "E-Mail manuell prüfen" is on and the server sends emails: ask before assigning. */
+    val askAboutMail: Boolean = false,
+) {
+    /** For the selected order; the screen shows the matching dialog before calling assign(). */
+    val mailPrompt: MailPrompt
+        get() {
+            val orderMail = selected?.mail
+            return when {
+                selected == null || !mail.enabled -> MailPrompt.NONE
+                orderMail?.noEmail == true -> MailPrompt.NO_EMAIL
+                orderMail?.possible == false -> MailPrompt.NONE  // e.g. DPD Comfort: no email anyway
+                askAboutMail -> MailPrompt.ASK
+                else -> MailPrompt.NONE
+            }
+        }
+}
 
 data class ScanUiState(
     val candidate: ScanCandidate? = null,
@@ -140,15 +168,24 @@ class ScanViewModel(
         viewModelScope.launch { loadOrders(candidate.parsed.trackingNumber, location?.id) }
     }
 
-    /** Writes the tracking number into the selected order (via G-Track Desktop). */
-    fun assign() {
+    /**
+     * Writes the tracking number into the selected order (via G-Track Desktop).
+     * @param notify the answer when the user was asked about the customer email
+     *   ([ScanCandidate.mailPrompt]); null = send it automatically where the server would send one.
+     */
+    fun assign(notify: Boolean? = null) {
         val candidate = _uiState.value.candidate ?: return
         val order = candidate.selected ?: return
         if (candidate.assigning) return
         updateCandidate { it.copy(assigning = true) }
         viewModelScope.launch {
             val number = candidate.parsed.trackingNumber
-            when (val result = orderClient.assign(settings.current(), order, number)) {
+            val sendMail = notify
+                ?: (candidate.mail.enabled && !candidate.askAboutMail && order.mail?.possible != false)
+            val result = orderClient.assign(
+                settings.current(), order, number, sendMail, candidate.parsed.serviceCode,
+            )
+            when (result) {
                 is OrderResult.Ok -> {
                     // Remember the order with the scan, so History can show it and offer undo.
                     val assignment = Assignment(order.orderNumber, order.addressId, order.displayName)
@@ -202,6 +239,8 @@ class ScanViewModel(
                 trackingNumber = scan.trackingNumber,
                 carrier = Carrier.entries.find { it.name == scan.carrier } ?: Carrier.UNKNOWN,
                 rawValue = scan.rawValue,
+                // Not stored separately: read again from the stored barcode content.
+                serviceCode = TrackingNumberParser.parse(scan.rawValue)?.serviceCode,
             )
             val candidate = ScanCandidate(
                 parsed, scan.barcodeFormat, previous = null,
@@ -243,7 +282,13 @@ class ScanViewModel(
     }
 
     private suspend fun loadOrders(trackingNumber: String, location: String? = null) {
-        val result = orderClient.recentOrders(settings.current(), location = location)
+        val current = settings.current()
+        // The open card's DPD service code, so the server can tell DPD Classic from Comfort.
+        val serviceCode = _uiState.value.candidate
+            ?.takeIf { it.parsed.trackingNumber == trackingNumber }?.parsed?.serviceCode
+        val result = orderClient.recentOrders(
+            current, location = location, trackingNumber = trackingNumber, serviceCode = serviceCode,
+        )
         // The user may have dismissed the card, scanned another number or switched the chips while we waited.
         updateCandidate(trackingNumber) { candidate ->
             if (candidate.scopeLocation?.id != location) return@updateCandidate candidate
@@ -251,6 +296,8 @@ class ScanViewModel(
                 is OrderResult.Ok -> candidate.copy(
                     orders = OrdersState.Loaded(result.value.orders),
                     availableLocations = result.value.availableLocations.ifEmpty { candidate.availableLocations },
+                    mail = result.value.mail,
+                    askAboutMail = result.value.mail.enabled && current.mailManualReview,
                 )
                 is OrderResult.Error -> candidate.copy(orders = OrdersState.Failed(result.message))
             }

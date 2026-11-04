@@ -38,6 +38,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.softwaare.trackingnumber.R
 import com.softwaare.trackingnumber.data.DeliveryStatus
 import com.softwaare.trackingnumber.data.ScanEntity
+import com.softwaare.trackingnumber.orders.MailStatus
 import com.softwaare.trackingnumber.scan.Carrier
 import com.softwaare.trackingnumber.ui.asString
 import com.softwaare.trackingnumber.ui.formatTimestamp
@@ -54,6 +55,8 @@ fun HistoryScreen(
     val undoing by viewModel.undoing.collectAsStateWithLifecycle()
     val message by viewModel.message.collectAsStateWithLifecycle()
     val lost by viewModel.lost.collectAsStateWithLifecycle()
+    val mail by viewModel.mail.collectAsStateWithLifecycle()
+    val cancellingMail by viewModel.cancellingMail.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
     // Each time History is opened: are recent assignments still in the ERP?
@@ -108,6 +111,9 @@ fun HistoryScreen(
                         canAssign = canAssign,
                         undoing = undoing == scan.id,
                         lostInErp = scan.id in lost,
+                        mail = mail[scan.id],
+                        cancellingMail = cancellingMail == scan.id,
+                        onCancelMail = { viewModel.cancelMail(scan) },
                         onUndo = { confirmUndo = scan },
                         onAssign = { onAssign(scan) },
                         onReassign = { viewModel.reassign(scan) },
@@ -129,6 +135,9 @@ private fun ScanRow(
     canAssign: Boolean,
     undoing: Boolean,
     lostInErp: Boolean,
+    mail: MailStatus?,
+    cancellingMail: Boolean,
+    onCancelMail: () -> Unit,
     onUndo: () -> Unit,
     onAssign: () -> Unit,
     onReassign: () -> Unit,
@@ -166,6 +175,9 @@ private fun ScanRow(
                 LostAssignmentRow(scan = scan, busy = undoing, onReassign = onReassign, onForget = onForget)
             } else {
                 AssignmentRow(scan = scan, canAssign = canAssign, undoing = undoing, onUndo = onUndo, onAssign = onAssign)
+                if (scan.assignedOrder != null && mail != null) {
+                    MailStatusRow(mail, cancelling = cancellingMail, onCancel = onCancelMail)
+                }
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                 TextButton(onClick = onShare) { Text(stringResource(R.string.history_share)) }

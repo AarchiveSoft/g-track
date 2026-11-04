@@ -71,7 +71,19 @@ The log `gtrack.log` and, by default, `TrackingNumbers.csv` are in the same fold
   "locations": {
     "1": { "name": "Bern" },
     "2": { "name": "Zürich" }
-  }
+  },
+  "mail_enabled": false,
+  "mail_test_mode": true,
+  "mail_test_recipient": "a.hafner@graphicart.ch",
+  "mail_from": "noreply@graphicart.ch",
+  "mail_reply_to": "info@graphicart.ch",
+  "mail_send_time": "17:00",
+  "mail_delay_minutes": 5,
+  "dpd_classic_service_codes": [],
+  "smtp_server": "smtp-relay.gmail.com",
+  "smtp_port": 587,
+  "smtp_starttls": true,
+  "smtp_local_hostname": "graphicart.ch"
 }
 ```
 
@@ -91,7 +103,39 @@ The log `gtrack.log` and, by default, `TrackingNumbers.csv` are in the same fold
 - **`tracking_max_length`** is the column width; `0` reads it from the database.
 - **`server_name`** is the DNS name the phones use. When set, every pairing code contains it, no matter how the
   pairing page was opened (also via IP). Empty: see the next section.
+- **`mail_…`, `smtp_…`, `dpd_classic_service_codes`:** customer emails, see the next section.
 - Restart the app after editing the file (installed: open and close the window once, or restart the task).
+
+## Customer emails with the tracking link
+
+Off by default (`mail_enabled`). When on, the phone asks for an email with each assignment (`"notify"`), either
+automatically or after a Yes/No question if *E-Mail manuell prüfen* is on in the app's settings.
+
+- **When:** emails collected during the day go out at `mail_send_time` (17:00). Assignments after that go out
+  `mail_delay_minutes` (5) later. Until then the email can be stopped in the app's *History*; an undo stops it too.
+  All numbers of an order that are due together go into one email.
+- **On the phone:** the order list already says per order whether an email is possible. The app only asks where it is,
+  and warns before assigning when the customer has no email address.
+- **Who:** the delivery address's email (`do_stamm.o3_lieferadresse_e_mail`), else the customer's
+  (`adresse.a1_e_mail`). Fields with several addresses are split. Language from `adresse.a1_sprache`
+  (`d`, `f`, `e`; German otherwise).
+- **Which parcels:**
+  - **Swiss Post:** always.
+  - **DPD:** only **DPD Classic**, because DPD Comfort notifies the customer itself. The shipping method decides
+    first (`o2_spedition` starting with `DPD CLASSIC` or `DPD COMFORT`). If it says neither (plain `DPD`, typos),
+    the service code from the DPD label decides: it must be listed in `dpd_classic_service_codes`. That list is
+    empty until a real Classic label has confirmed its code (Comfort labels show `328`).
+  - **Other carriers:** none.
+- **Never twice:** a number gets at most one email, also when assigned again. Sent numbers are remembered for
+  60 days in `mail_queue.json` (next to `config.json`), which also keeps pending emails across restarts.
+- **Test mode** (`mail_test_mode`, on by default): every email goes only to `mail_test_recipient` (several
+  addresses in one text, separated by commas), marked
+  `[TEST]`, with the real recipients on top. Without a test recipient nothing is sent.
+- **Sending:** SMTP with STARTTLS. `smtp_user`/`smtp_password` stay empty for a relay that accepts mail by the
+  sender's IP address, like the Google Workspace SMTP relay. The server's **public** IP must be allowed there;
+  each site has its own (find it with `Invoke-RestMethod https://api.ipify.org` on the server).
+- The window and `gtrack.log` show the mode (`Tracking-Mails: aus / Testmodus / live`), every email sent, and
+  emails that failed after 6 attempts (5 minutes apart).
 
 ## Personal phones and shared devices
 
@@ -145,17 +189,22 @@ Every request except the web page needs the header `X-Auth-Token`.
 
 | Request | Answer |
 |---|---|
-| `GET /ping` | `{"status":"ok","dryRun":true,"user":"max.muster","userName":"Max"}` (`user` only with a personal token) |
+| `GET /ping` | `{"status":"ok","dryRun":true,"mail":{"enabled":bool,"testMode":bool},"user":"max.muster","userName":"Max"}` (`user` only with a personal token) |
 | `POST /scan` with `scanId, trackingNumber, carrier, barcodeFormat, rawValue, scannedAt, device` | `{"status":"ok"}` or `"duplicate"`. Logs to CSV, unchanged from the first version |
-| `GET /orders` (`?user=` with the PC token, optional `&q=` search) | `{"orders":[{"orderNumber","addressId","firstName","lastName","zip","invoiceDate","shipping","trackingNumbers":[...]}]}`, newest first |
-| `POST /assign` with `{"orderNumber","trackingNumber","addressId"}` | `{"status":"ok"\|"already"\|"dry_run","trackingNumbers":[...],"dryRun":bool}` |
-| `POST /unassign` (same body) | `{"status":"ok"\|"not_assigned"\|"dry_run", ...}` |
+| `GET /orders` (`?user=` with the PC token, optional `&q=` search, `&trackingNumber=&serviceCode=`) | `{"orders":[{"orderNumber","addressId","firstName","lastName","zip","invoiceDate","shipping","trackingNumbers":[...],"mail"?:{"possible","reason"}}],"mail":{...}}`, newest first. With emails on and a `trackingNumber`, each order says whether it would get an email (`reason` e.g. `no_email`); the addresses themselves stay on the server |
+| `POST /assign` with `{"orderNumber","trackingNumber","addressId","notify"?,"serviceCode"?}` | `{"status":"ok"\|"already"\|"dry_run","trackingNumbers":[...],"dryRun":bool,"mail":{...}}` |
+| `POST /unassign` (same body) | `{"status":"ok"\|"not_assigned"\|"dry_run", ...}`; stops a pending email |
+| `POST /check` with `{"items":[{"orderNumber","trackingNumber"}]}` | `{"results":[{"orderNumber","trackingNumber","status":"present"\|"missing"\|"unknown","mail":{...}}]}` |
+| `POST /mail/cancel` with `{"orderNumber","trackingNumber"}` | `{"status":"ok","mail":{...}}`; `409` if already sent |
 | `GET /users` | `{"users":[{"login","name"}]}` for a selection list |
 | wrong or missing token | `401` |
 | invalid input | `400` with a `message` |
 | order not found | `404` with a `message` (German, shown on the phone) |
 | wrong customer, cell changed meanwhile, field full | `409` with a `message` |
 | database unreachable, CSV locked | `503`, try again later |
+
+`mail` per number: `{"status":"none"|"pending"|"sent"|"cancelled"|"skipped"|"failed","sendAt","sentAt","reason"}`
+(times local, e.g. `2026-11-02T17:00:00`; `reason` for skipped ones: `no_email`, `dpd_comfort`, `dpd_not_classic`, …).
 
 Pairing link: `gtrack://pair?v=1&host=…&port=…&token=…&name=<PC>[&user=<login>&userName=<name>]`
 

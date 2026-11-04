@@ -6,6 +6,7 @@ import logging
 import threading
 from datetime import date, datetime, timedelta
 
+from .mail import MailInfo
 from .orders import Order
 
 log = logging.getLogger(__name__)
@@ -32,7 +33,9 @@ SELECT ds.o1_ordernummer,
        ds.o3_versand_tracking_nr,
        ds.o1_user_name_last_update,
        LIST(DISTINCT ap.p2_lagerort ORDER BY ap.p2_lagerort) AS lagerorte,
-       ds.o1_status
+       ds.o1_status,
+       ds.o3_lieferadresse_e_mail,
+       a.a1_e_mail
 FROM do_stamm ds
 JOIN art_proto ap ON ap.p1_ordernummer = ds.o1_ordernummer
 JOIN adresse a    ON a.a1_adress_id    = ap.p1_adress_id
@@ -40,7 +43,8 @@ JOIN adresse a    ON a.a1_adress_id    = ap.p1_adress_id
 
 _ORDER_GROUP = """
 GROUP BY ds.o1_ordernummer, ap.p1_adress_id, a.a1_vorname, a.a1_name, a.a1_plz,
-         ds.o2_spedition, ds.o3_versand_tracking_nr, ds.o1_user_name_last_update, ds.o1_status
+         ds.o2_spedition, ds.o3_versand_tracking_nr, ds.o1_user_name_last_update, ds.o1_status,
+         ds.o3_lieferadresse_e_mail, a.a1_e_mail
 """
 
 # Only parcels that get a tracking number: Swiss Post and DPD in all variants ("Post PRIO",
@@ -100,6 +104,19 @@ WHERE o1_ordernummer = ?
 TRACKING_CELLS_SQL = "SELECT o1_ordernummer, o3_versand_tracking_nr FROM do_stamm WHERE o1_ordernummer IN ({})"
 MAX_CHECK_ORDERS = 100
 
+# Customer email: who gets the tracking link. The delivery address's email first (the parcel's
+# recipient), else the customer's. Checked on the real data (2026-11-02, last 30 days): the customer
+# email is a single valid address for 96% of orders; the delivery email differs in ~3% and fills 6
+# of the 33 orders without a customer email. a1_sprache: 'd', 'f' or 'e'.
+MAIL_INFO_SQL = """
+SELECT FIRST ds.o3_lieferadresse_e_mail, a.a1_e_mail, a.a1_sprache, ds.o2_spedition
+FROM do_stamm ds
+JOIN art_proto ap ON ap.p1_ordernummer = ds.o1_ordernummer
+JOIN adresse a    ON a.a1_adress_id    = ap.p1_adress_id
+WHERE ds.o1_ordernummer = ?
+ORDER BY ap.p1_adress_id
+"""
+
 TRACKING_WIDTH_SQL = """
 SELECT c.width
 FROM SYS.SYSTABCOL c
@@ -136,6 +153,8 @@ def _order_from_row(row) -> Order:
         tracking="" if row[7] is None else str(row[7]),
         saved_by=_text(row[8]),
         locations=tuple(part.strip() for part in _text(row[9]).split(",") if part.strip()),
+        delivery_email=_text(row[11]),
+        customer_email=_text(row[12]),
     )
 
 
@@ -207,6 +226,16 @@ class SqlAnywhereOrderRepository:
     def recent_users(self, since: date) -> list[str]:
         return [_text(row[0]) for row in self._query(RECENT_USERS_SQL, since) if _text(row[0])]
 
+    def mail_info(self, order_number: str) -> MailInfo | None:
+        if not order_number.isdigit():  # integer column
+            return None
+        rows = self._query(MAIL_INFO_SQL, order_number)
+        if not rows:
+            return None
+        row = rows[0]
+        return MailInfo(delivery_email=_text(row[0]), customer_email=_text(row[1]),
+                        language=_text(row[2]).lower(), shipping=_text(row[3]))
+
     def update_statement(self) -> str:
         return UPDATE_TRACKING_SQL
 
@@ -219,6 +248,7 @@ class DemoOrderRepository:
     def __init__(self) -> None:
         self._lock = threading.Lock()
         today = date.today()
+        # Paul Wagner has no email address (shows the "no email" warning on the phone).
         people = [
             ("1001", "Anna", "Becker", "80331"), ("1002", "Jonas", "Weber", "10115"),
             ("1003", "Lena", "Schmitt", "50667"), ("1004", "Paul", "Wagner", "20095"),
@@ -232,6 +262,7 @@ class DemoOrderRepository:
                 order_number=number, address_id=addr, first_name=first, last_name=last, zip_code=zip_code,
                 document_date=today - timedelta(days=i), document_type="delivery_note" if i == 1 else "invoice", shipping="DHL Paket" if i % 2 else "UPS Standard",
                 tracking="JJD000390000000001" if i == 2 else "", saved_by="demo", locations=stock[i],
+                customer_email="" if first == "Paul" else f"{first.lower()}@example.com",
             )
 
     def recent_orders(self, since: date, user: str | None = None, location: str | None = None) -> list[Order]:
@@ -267,6 +298,14 @@ class DemoOrderRepository:
 
     def recent_users(self, since: date) -> list[str]:
         return ["demo"]
+
+    def mail_info(self, order_number: str) -> MailInfo | None:
+        with self._lock:
+            order = self._orders.get(order_number)
+        if order is None:
+            return None
+        return MailInfo(delivery_email=order.delivery_email, customer_email=order.customer_email,
+                        language="d", shipping=order.shipping)
 
     def update_statement(self) -> str:
         return UPDATE_TRACKING_SQL

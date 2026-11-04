@@ -16,6 +16,7 @@ from PyQt6.QtWidgets import QApplication, QMenu, QSystemTrayIcon
 from resource_utils import resource_path
 
 from .config import Config, new_token, save_config
+from .mail import describe as mail_mode
 from .main_window import MainWindow, copy_to_clipboard
 from .pairing import computer_name, local_ipv4_addresses, pairing_uri
 from .receiver import QtApiEvents
@@ -42,6 +43,7 @@ class GTrackApp(QObject):
         self.orders = services.orders
         self.users = services.users
         self.watchdog = services.watchdog
+        self.mail = services.mail
         self.api = services.api
         self.server = services.server
         self.addresses: list[str] = []
@@ -64,6 +66,7 @@ class GTrackApp(QObject):
         self._address_timer.start(ADDRESS_REFRESH_MS)
 
         self.watchdog.start()
+        self.mail.start()
         self.tray.show()
         if not start_minimized:
             self.window.show()
@@ -218,6 +221,7 @@ class GTrackApp(QObject):
 
     def quit(self) -> None:
         self.watchdog.stop()
+        self.mail.stop()
         self.server.stop()
         self.tray.hide()
         self.window.quit_for_real()
@@ -231,7 +235,8 @@ class GTrackApp(QObject):
         save_config(self.config)
 
     def _show_db_mode(self) -> None:
-        self.window.set_db_mode(*db_mode(self.config, self.orders.dry_run))
+        text, status = db_mode(self.config, self.orders.dry_run)
+        self.window.set_db_mode(f"{text} · {mail_mode(self.config)}", status)
 
     def _refresh_settings(self) -> None:
         c = self.config

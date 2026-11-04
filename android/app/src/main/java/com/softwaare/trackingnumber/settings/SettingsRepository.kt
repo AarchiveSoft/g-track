@@ -31,6 +31,8 @@ data class AppSettings(
     // Set instead of the user on a shared device paired to a stock location (e.g. "2" / "Zürich").
     val locationId: String = "",
     val locationName: String = "",
+    /** On: ask before every customer email. Off: send automatically (can be stopped in History). */
+    val mailManualReview: Boolean = false,
 ) {
     /** Paired with a personal or a location code: scans go through the order list. */
     val hasOrderScope: Boolean get() = userLogin.isNotBlank() || locationId.isNotBlank()
@@ -65,6 +67,7 @@ class SettingsRepository(context: Context) {
         val userName = stringPreferencesKey("user_name")
         val locationId = stringPreferencesKey("location_id")
         val locationName = stringPreferencesKey("location_name")
+        val mailManualReview = booleanPreferencesKey("mail_manual_review")
     }
 
     private fun read(p: Preferences): AppSettings {
@@ -81,6 +84,7 @@ class SettingsRepository(context: Context) {
             userName = p[Keys.userName] ?: d.userName,
             locationId = p[Keys.locationId] ?: d.locationId,
             locationName = p[Keys.locationName] ?: d.locationName,
+            mailManualReview = p[Keys.mailManualReview] ?: d.mailManualReview,
         )
     }
 
@@ -96,5 +100,6 @@ class SettingsRepository(context: Context) {
         p[Keys.userName] = s.userName.trim()
         p[Keys.locationId] = s.locationId.trim()
         p[Keys.locationName] = s.locationName.trim()
+        p[Keys.mailManualReview] = s.mailManualReview
     }
 }

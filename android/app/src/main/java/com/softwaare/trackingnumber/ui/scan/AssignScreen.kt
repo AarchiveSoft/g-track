@@ -17,6 +17,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -28,6 +29,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -59,7 +61,7 @@ fun AssignScreen(
     onSelect: (OrderSummary) -> Unit,
     onScopeChange: (LocationOption?) -> Unit,
     onRetry: () -> Unit,
-    onAssign: () -> Unit,
+    onAssign: (notify: Boolean?) -> Unit,
     onAssignLater: () -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
@@ -72,7 +74,9 @@ fun AssignScreen(
     Surface(modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(Modifier.fillMaxSize()) {
             Surface(tonalElevation = 2.dp) {
-                Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.Top) {
+                Row(Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp), verticalAlignment = Alignment.Top) {
                     Box(Modifier.weight(1f)) { ScanDetails(candidate) }
                     IconButton(onClick = onClose) {
                         Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.scan_rescan))
@@ -82,7 +86,9 @@ fun AssignScreen(
 
             // Personal phones only: switch to a location's orders (e.g. saved for a colleague).
             if (candidate.availableLocations.isNotEmpty()) {
-                Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+                Box(Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp)) {
                     ScopeChips(
                         options = candidate.availableLocations,
                         current = candidate.scopeLocation,
@@ -91,7 +97,9 @@ fun AssignScreen(
                 }
             }
 
-            Box(Modifier.weight(1f).fillMaxWidth()) {
+            Box(Modifier
+                .weight(1f)
+                .fillMaxWidth()) {
                 when (val orders = candidate.orders) {
                     OrdersState.NotPaired -> Unit
                     OrdersState.Loading -> CircularProgressIndicator(Modifier.align(Alignment.Center))
@@ -146,7 +154,9 @@ private fun OrderList(
             item {
                 Text(
                     stringResource(R.string.orders_empty),
-                    modifier = Modifier.fillMaxWidth().padding(top = 32.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 32.dp),
                     textAlign = TextAlign.Center,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -179,10 +189,49 @@ private fun LoadFailed(message: UiText, onRetry: () -> Unit, onAssignLater: () -
 }
 
 @Composable
-private fun ActionBar(candidate: ScanCandidate, onAssign: () -> Unit, onAssignLater: () -> Unit) {
+private fun ActionBar(candidate: ScanCandidate, onAssign: (notify: Boolean?) -> Unit, onAssignLater: () -> Unit) {
     val selected = candidate.selected
+    // "E-Mail manuell prüfen" is on: ask about the customer email before assigning.
+    var askMail by remember { mutableStateOf(false) }
+    if (askMail) {
+        AlertDialog(
+            onDismissRequest = { askMail = false },
+            title = { Text(stringResource(R.string.scan_mail_question_title)) },
+            text = { Text(stringResource(R.string.scan_mail_question_message)) },
+            confirmButton = {
+                TextButton(onClick = { askMail = false; onAssign(true)}) {
+                    Text(stringResource(R.string.scan_mail_send))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { askMail = false; onAssign(false) }) {
+                    Text(stringResource(R.string.scan_mail_dont_send))
+                }
+            },
+        )
+    }
+    var warnNoEmail by remember { mutableStateOf(false) }
+    if (warnNoEmail) {
+        AlertDialog(
+            onDismissRequest = { warnNoEmail = false },
+            title = { Text(stringResource(R.string.scan_mail_no_email_title)) },
+            text = { Text(stringResource(R.string.scan_mail_no_email_message)) },
+            confirmButton = {
+                TextButton(onClick = { warnNoEmail = false; onAssign(false) }) {
+                    Text(stringResource(R.string.scan_mail_assign_without))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { warnNoEmail = false }) {
+                    Text(stringResource(R.string.scan_cancel))
+                }
+            },
+        )
+    }
     Surface(tonalElevation = 3.dp) {
-        Column(Modifier.fillMaxWidth().padding(16.dp)) {
+        Column(Modifier
+            .fillMaxWidth()
+            .padding(16.dp)) {
             Text(
                 if (selected == null) stringResource(R.string.orders_tap_to_select)
                 else stringResource(R.string.orders_selected, selected.orderNumber, selected.displayName),
@@ -196,7 +245,13 @@ private fun ActionBar(candidate: ScanCandidate, onAssign: () -> Unit, onAssignLa
                     Text(stringResource(R.string.scan_assign_later))
                 }
                 Button(
-                    onClick = onAssign,
+                    onClick = {
+                        when (candidate.mailPrompt) {
+                            MailPrompt.ASK -> askMail = true
+                            MailPrompt.NO_EMAIL -> warnNoEmail = true
+                            MailPrompt.NONE -> onAssign(null)
+                        }
+                    },
                     enabled = selected != null && !candidate.assigning,
                     modifier = Modifier.weight(2f),
                 ) {

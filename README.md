@@ -229,6 +229,8 @@ port, CSV file).
 | `locations` | Bern, Zürich | stock locations (`art_proto.p2_lagerort`) for shared devices |
 | `web_page` | `true` | internal pairing page at `http://<server>:<port>/` |
 | `server_name` | *(empty)* | DNS name put into every pairing QR code, e.g. `gtrack.firma.local` |
+| `mail_enabled` | `false` | customer emails with the tracking link (Post, DPD Classic) |
+| `mail_test_mode` | `true` | send every email only to `mail_test_recipient` |
 
 The full reference, including the SQL used, is in **[desktop/README.md](desktop/README.md)**.
 
@@ -249,12 +251,12 @@ The full reference, including the SQL used, is in **[desktop/README.md](desktop/
 ## Development
 
 ```bash
-# Desktop: 52 tests, demo data only, no database needed
+# Desktop: 74 tests, demo data only, no database needed
 cd desktop && .venv\Scripts\python -m pytest
 ```
 
 ```bash
-# App: 45 unit tests
+# App: 48 unit tests
 cd android && gradlew testDebugUnitTest
 ```
 
@@ -283,7 +285,7 @@ cd android && gradlew testDebugUnitTest
 - [x] Undo, assign later, watchdog for overwritten numbers
 - [ ] Release build and central server rollout
 - [ ] Narrow the order list by carrier (a Post scan only shows Post orders)
-- [ ] Customer notifications with tracking links (Post / DPD)
+- [ ] Customer emails with tracking links (Post / DPD Classic): built, in test mode
 - [ ] Find the server by name on the network (mDNS), optional HTTPS
 
 ## License

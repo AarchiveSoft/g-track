@@ -1,7 +1,7 @@
 """Which carrier a tracking number belongs to, and the matching public tracking link.
 
-Groundwork for customer notifications (not used for sending yet). The tracking cell in the database
-only holds the numbers, so the carrier is derived from the number's format when it's needed.
+Used for the customer emails (gtrack/mail.py) and the window's activity list. The tracking cell in
+the database only holds the numbers, so the carrier is derived from the number's format when it's needed.
 The same rules exist in the Android app (TrackingNumberParser).
 """
 

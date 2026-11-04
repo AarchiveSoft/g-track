@@ -15,6 +15,7 @@ from PyQt6.QtWidgets import QApplication, QMessageBox
 
 from gtrack import autostart, background
 from gtrack.app import GTrackApp
+from gtrack.config import ConfigUnreadable
 from gtrack.theme import app_stylesheet
 from resource_utils import app_data_dir
 
@@ -48,7 +49,12 @@ def run_background() -> int:
     if not lock.tryLock(0):
         return 0  # the window or an earlier start is running; the task checks again later
     setup_logging()
-    return background.run()
+    try:
+        return background.run()
+    except ConfigUnreadable as exc:
+        # The task tries again every 5 minutes, so it starts by itself once the file is fixed.
+        log.error("config.json is broken, not starting (fix it, the task retries): %s", exc)
+        return 1
 
 
 def main() -> int:
@@ -73,9 +79,17 @@ def main() -> int:
             return 0
         log.info("Took over from the background task")
 
-    controller = GTrackApp(app, start_minimized=autostart.MINIMIZED_ARG in sys.argv,  # noqa: F841
-                           managed=managed)  # (keeps it alive)
-    code = app.exec()
+    try:
+        controller = GTrackApp(app, start_minimized=autostart.MINIMIZED_ARG in sys.argv,  # noqa: F841
+                               managed=managed)  # (keeps it alive)
+    except ConfigUnreadable as exc:
+        log.error("config.json is broken: %s", exc)
+        QMessageBox.critical(None, "G-Track Empfänger",
+                             f"Die Einstellungsdatei ist fehlerhaft und wurde nicht verändert:\n\n{exc}\n\n"
+                             "Bitte korrigieren und G-Track erneut starten.")
+        code = 1
+    else:
+        code = app.exec()
     if managed:
         lock.unlock()  # before the task starts, or it would see us still running and exit
         autostart.start_task()

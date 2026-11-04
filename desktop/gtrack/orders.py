@@ -43,6 +43,9 @@ class Order:
     locations: tuple[str, ...] = ()
     # "invoice" (o1_status 'f') or "delivery_note" ('l').
     document_type: str = ""
+    # For the customer email (gtrack/mail.py); never sent to the phone.
+    delivery_email: str = ""
+    customer_email: str = ""
 
     @property
     def tracking_numbers(self) -> list[str]:

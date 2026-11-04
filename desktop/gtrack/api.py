@@ -5,9 +5,14 @@ Endpoints (all except the web page need the header X-Auth-Token):
     POST /scan                         log a scan (CSV + clipboard), unchanged from the first version
     GET  /orders[?location=&q=]        recent orders for the token's person, or a stock location's
                                        (location tokens: always their own; PC token: ?user= or ?location=)
-    POST /assign                       {"orderNumber", "trackingNumber", "addressId"?}
-    POST /unassign                     same body; removes the number again (undo)
+         [&trackingNumber=&serviceCode=]  with emails on: each order says whether that number would
+                                       get a customer email ("mail": {"possible", "reason"})
+    POST /assign                       {"orderNumber", "trackingNumber", "addressId"?, "notify"?, "serviceCode"?}
+                                       notify: queue the customer email with the tracking link (gtrack/mail.py)
+    POST /unassign                     same body; removes the number again (undo), cancels a pending email
     POST /check                        {"items": [{"orderNumber", "trackingNumber"}]} → still in the ERP?
+                                       Each result also carries the number's email status ("mail").
+    POST /mail/cancel                  {"orderNumber", "trackingNumber"} → stop a pending email
     GET  /users                        people and locations for a selection list
     GET  /  and  /pair?user= | ?location=   internal pairing page (no token; company network only)
 """
@@ -23,6 +28,7 @@ from typing import Any, Callable, Protocol
 
 from .carriers import CARRIERS, detect_carrier
 from .config import Config
+from .mail import NO_MAIL, MailInfo, MailQueue
 from .orders import OrderError, OrderService
 from .pairing import computer_name, pairing_uri
 from .store import TRACKING_NUMBER, InvalidScan, Scan, ScanStore, StoreUnavailable, scan_from_payload
@@ -33,6 +39,8 @@ from . import web
 log = logging.getLogger(__name__)
 
 ORDER_NUMBER = re.compile(r"^[A-Za-z0-9-]{1,32}$")
+# DPD service code from the label barcode (3 digits/letters), e.g. "101".
+SERVICE_CODE = re.compile(r"^[0-9A-Z]{3}$")
 MAX_ORDERS = 200
 MAX_CHECK_ITEMS = 100
 
@@ -73,7 +81,7 @@ def _error(status: int, message: str) -> Response:
 class Api:
     def __init__(self, config: Config, store: ScanStore, orders: OrderService, users: UserDirectory,
                  events: ApiEvents, default_host: Callable[[], str],
-                 watchdog: AssignmentWatchdog | None = None) -> None:
+                 watchdog: AssignmentWatchdog | None = None, mail: MailQueue | None = None) -> None:
         self.config = config
         self.store = store
         self.orders = orders
@@ -81,6 +89,7 @@ class Api:
         self.events = events
         self.default_host = default_host
         self.watchdog = watchdog
+        self.mail = mail
 
     # --- entry point ------------------------------------------------------------------------
 
@@ -104,6 +113,7 @@ class Api:
             ("POST", "/assign"): lambda: self.change_order(principal, body, assign=True),
             ("POST", "/unassign"): lambda: self.change_order(principal, body, assign=False),
             ("POST", "/check"): lambda: self.check(body),
+            ("POST", "/mail/cancel"): lambda: self.cancel_mail(body),
         }
         route = routes.get((method, path))
         return route() if route else _error(404, "Unknown endpoint")
@@ -121,7 +131,7 @@ class Api:
 
     def ping(self, principal: Principal, client: str) -> Response:
         self.events.pinged(client)
-        payload: dict[str, Any] = {"status": "ok", "dryRun": self.orders.dry_run}
+        payload: dict[str, Any] = {"status": "ok", "dryRun": self.orders.dry_run, "mail": self._mail_state()}
         if principal.user:
             payload.update(user=principal.user, userName=self.users.display_name(principal.user))
         if principal.location:
@@ -165,8 +175,20 @@ class Api:
             orders = [o for o in orders if search in " ".join(
                 (o.order_number, o.first_name, o.last_name, o.zip_code)).casefold()]
         names = self.users.location_names()
-        payload: dict[str, Any] = {"status": "ok", "dryRun": self.orders.dry_run,
-                                   "orders": [o.to_json(names) for o in orders[:MAX_ORDERS]]}
+        number = query.get("trackingNumber", "").strip()
+        service_code = query.get("serviceCode", "").strip().upper()
+        preview = bool(self.mail and self.mail.enabled and TRACKING_NUMBER.match(number))
+        if not SERVICE_CODE.match(service_code):
+            service_code = ""
+        listed = []
+        for o in orders[:MAX_ORDERS]:
+            item = o.to_json(names)
+            if preview:
+                info = MailInfo(o.delivery_email, o.customer_email, "", o.shipping)
+                item["mail"] = self.mail.preview(number, info, service_code)
+            listed.append(item)
+        payload: dict[str, Any] = {"status": "ok", "dryRun": self.orders.dry_run, "mail": self._mail_state(),
+                                   "orders": listed}
         if location:
             payload.update(location=location, locationName=self.users.location_name(location))
         else:
@@ -187,8 +209,12 @@ class Api:
         order_number = str(payload.get("orderNumber") or "")
         number = str(payload.get("trackingNumber") or "")
         address_id = str(payload.get("addressId") or "")
+        notify = payload.get("notify") is True
+        service_code = str(payload.get("serviceCode") or "").upper()
         if not ORDER_NUMBER.match(order_number) or not TRACKING_NUMBER.match(number):
             return _error(400, "Ungültige Auftrags- oder Sendungsnummer")
+        if not SERVICE_CODE.match(service_code):
+            service_code = ""
 
         actor = self._actor(principal)
         try:
@@ -215,7 +241,17 @@ class Api:
             carrier = CARRIERS.get(detect_carrier(number))
             label = f"{carrier.name} " if carrier else ""
             self.events.order_changed(f"{prefix}{label}{number} → Auftrag {order_number} {verb} ({actor})")
-        return Response(200, result.to_json())
+
+        mail = dict(NO_MAIL)
+        if self.mail:
+            if not assign:
+                mail = self.mail.cancel(order_number, number)
+            # In the database test mode nothing was written: only a mail test makes sense then.
+            elif notify and (result.status in ("ok", "already") or (result.dry_run and self.mail.test_mode)):
+                mail = self.mail.request(order_number, number, actor, service_code)
+            else:
+                mail = self.mail.status(order_number, number)
+        return Response(200, {**result.to_json(), "mail": mail})
 
     def check(self, body: bytes | None) -> Response:
         """Are these numbers still in their orders? The phone asks when History is opened."""
@@ -237,7 +273,26 @@ class Api:
             log.exception("Checking %d assignments failed", len(pairs))
             return _error(503, "Datenbank nicht erreichbar")
         return Response(200, {"status": "ok", "results": [
-            {"orderNumber": o, "trackingNumber": n, "status": status[(o, n)]} for o, n in pairs]})
+            {"orderNumber": o, "trackingNumber": n, "status": status[(o, n)],
+             "mail": self.mail.status(o, n) if self.mail else dict(NO_MAIL)} for o, n in pairs]})
+
+    def cancel_mail(self, body: bytes | None) -> Response:
+        """Stop a pending customer email (History on the phone)."""
+        try:
+            payload = _json(body)
+        except InvalidScan as exc:
+            return _error(400, str(exc))
+        order_number = str(payload.get("orderNumber") or "")
+        number = str(payload.get("trackingNumber") or "")
+        if not ORDER_NUMBER.match(order_number) or not TRACKING_NUMBER.match(number):
+            return _error(400, "Ungültige Auftrags- oder Sendungsnummer")
+        mail = self.mail.cancel(order_number, number) if self.mail else dict(NO_MAIL)
+        if mail["status"] == "sent":
+            return _error(409, "Die Tracking-Mail wurde bereits gesendet")
+        return Response(200, {"status": "ok", "mail": mail})
+
+    def _mail_state(self) -> dict:
+        return self.mail.state() if self.mail else {"enabled": False, "testMode": False}
 
     def list_users(self) -> Response:
         return Response(200, {

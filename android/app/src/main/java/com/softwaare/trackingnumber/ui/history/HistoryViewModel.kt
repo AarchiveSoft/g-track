@@ -10,6 +10,7 @@ import com.softwaare.trackingnumber.TrackingApp
 import com.softwaare.trackingnumber.data.ScanEntity
 import com.softwaare.trackingnumber.data.ScanRepository
 import com.softwaare.trackingnumber.delivery.DeliveryScheduler
+import com.softwaare.trackingnumber.orders.MailStatus
 import com.softwaare.trackingnumber.orders.OrderClient
 import com.softwaare.trackingnumber.orders.OrderResult
 import com.softwaare.trackingnumber.settings.SettingsRepository
@@ -52,6 +53,17 @@ class HistoryViewModel(
     private val _lost = MutableStateFlow<Set<Long>>(emptySet())
     val lost: StateFlow<Set<Long>> = _lost.asStateFlow()
 
+    /**
+     * Customer email per scan id, for assigned scans (from the same check as [lost]). Only pending
+     * ones can be cancelled ([cancelMail]). Missing = no answer from the server yet.
+     */
+    private val _mail = MutableStateFlow<Map<Long, MailStatus>>(emptyMap())
+    val mail: StateFlow<Map<Long, MailStatus>> = _mail.asStateFlow()
+
+    /** Scan whose email is being cancelled. */
+    private val _cancellingMail = MutableStateFlow<Long?>(null)
+    val cancellingMail: StateFlow<Long?> = _cancellingMail.asStateFlow()
+
     /** Asks the server whether recent assignments are still in the ERP. Called when History opens. */
     fun checkAssignments() {
         viewModelScope.launch {
@@ -70,6 +82,25 @@ class HistoryViewModel(
             if (result !is OrderResult.Ok) return@launch
             val missing = result.value.filter { it.isMissing }.map { it.orderNumber to it.trackingNumber }.toSet()
             _lost.value = assigned.filter { (it.assignedOrder to it.trackingNumber) in missing }.map { it.id }.toSet()
+            val mailByPair = result.value.associate { (it.orderNumber to it.trackingNumber) to it.mail }
+            _mail.value = assigned.mapNotNull { scan ->
+                mailByPair[scan.assignedOrder to scan.trackingNumber]?.let { scan.id to it }
+            }.toMap()
+        }
+    }
+
+    /** "Mail stoppen": the customer email of this scan is not sent. */
+    fun cancelMail(scan: ScanEntity) {
+        val order = scan.assignedOrder ?: return
+        if (_cancellingMail.value != null) return
+        _cancellingMail.value = scan.id
+        viewModelScope.launch {
+            when (val result = orderClient.cancelMail(settings.current(), order, scan.trackingNumber)) {
+                is OrderResult.Ok -> _mail.value = _mail.value + (scan.id to result.value)
+                // E.g. "already sent": the server's message says so.
+                is OrderResult.Error -> _message.value = result.message
+            }
+            _cancellingMail.value = null
         }
     }
 
@@ -127,6 +158,7 @@ class HistoryViewModel(
                     // hand in the ERP or assigned in test mode. Either way it's not there now.
                     scans.setAssignment(scan.id, null)
                     _lost.value = _lost.value - scan.id
+                    _mail.value = _mail.value - scan.id  // the undo cancelled a pending email
                     if (result.value.dryRun) UiText.Res(R.string.history_unassigned_test, order)
                     else UiText.Res(R.string.history_unassigned, scan.trackingNumber, order)
                 }

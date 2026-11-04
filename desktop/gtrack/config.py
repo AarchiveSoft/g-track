@@ -54,6 +54,31 @@ class Config:
     # QR code. Blank = the name the pairing page was opened with, else the PC's IP address.
     server_name: str = ""
 
+    # Customer emails with the tracking link (gtrack/mail.py). Off until set up.
+    mail_enabled: bool = False
+    # True = every email goes only to mail_test_recipient (several: "a@x.ch, b@x.ch" in one text),
+    # with the real recipients noted on top.
+    mail_test_mode: bool = True
+    mail_test_recipient: str = ""
+    mail_from: str = ""
+    # Where customer replies go (the sender is usually a noreply address).
+    mail_reply_to: str = ""
+    # Emails collected during the day go out at this time; later ones mail_delay_minutes after the
+    # assignment. Until then they can be cancelled on the phone.
+    mail_send_time: str = "17:00"
+    mail_delay_minutes: int = 5
+    # DPD service codes (3 digits in the label barcode) that count as DPD Classic, for orders whose
+    # shipping method says neither "DPD CLASSIC" nor "DPD COMFORT". Empty = no email in that case.
+    dpd_classic_service_codes: list[str] = field(default_factory=list)
+    smtp_server: str = ""
+    smtp_port: int = 587
+    smtp_starttls: bool = True
+    # Blank = no login (relay that accepts mail by the sender's IP address).
+    smtp_user: str = ""
+    smtp_password: str = ""
+    # Name sent in the SMTP greeting (EHLO), e.g. the mail domain; blank = this PC's name.
+    smtp_local_hostname: str = ""
+
     def csv_path(self) -> Path:
         return Path(self.output_file) if self.output_file else default_output_dir() / CSV_FILE_NAME
 
@@ -66,8 +91,15 @@ def config_file() -> Path:
     return app_data_dir() / "config.json"
 
 
+class ConfigUnreadable(Exception):
+    """config.json exists but isn't valid (e.g. a typo after editing it by hand)."""
+
+
 def load_config(path: Path | None = None) -> Config:
-    """Read the config, filling in defaults; creates and saves a token if none exists yet."""
+    """Read the config, filling in defaults; creates and saves a token if none exists yet.
+
+    Raises ConfigUnreadable for a broken file instead of starting with defaults: those would be saved
+    over it, and the users, tokens and database login in it would be lost."""
     path = path or config_file()
     config = Config()
     if path.exists():
@@ -75,8 +107,8 @@ def load_config(path: Path | None = None) -> Config:
             data = json.loads(path.read_text(encoding="utf-8"))
             known = {f.name for f in fields(Config)}
             config = Config(**{k: v for k, v in data.items() if k in known})
-        except (OSError, ValueError, TypeError) as exc:
-            log.warning("Config %s unreadable, using defaults: %s", path, exc)
+        except (OSError, ValueError, TypeError, AttributeError) as exc:
+            raise ConfigUnreadable(f"{path}: {exc}") from exc
 
     if not config.token:
         config.token = _legacy_token() or new_token()

@@ -99,4 +99,23 @@
     <string name="settings_version" translatable="false">G-Track %1$s</string>
     <string name="scope_mine">My Orders</string>
     <string name="scope_location">Orders from %1$s</string>
+    <string name="settings_mail">Tracking emails</string>
+    <string name="settings_mail_manual_review">Review emails manually</string>
+    <string name="settings_mail_manual_review_explainer">On: you are asked before every tracking email to the customer. Off: tracking emails are sent automatically at 17:00 (after 17:00, five minutes after assigning). Until then they can be stopped in History.</string>
+    <string name="scan_mail_question_title">Send tracking link?</string>
+    <string name="scan_mail_question_message">Should the customer get an email with the tracking link?</string>
+    <string name="scan_mail_send">Send</string>
+    <string name="scan_mail_dont_send">Don\'t send</string>
+    <string name="history_mail_pending">Tracking email at %1$s</string>
+    <string name="history_mail_sent">Tracking email sent</string>
+    <string name="history_mail_cancelled">Tracking email stopped</string>
+    <string name="history_mail_failed">Tracking email could not be sent</string>
+    <string name="history_mail_skipped">No tracking email: %1$s</string>
+    <string name="history_mail_reason_no_email">no email address</string>
+    <string name="history_mail_reason_dpd_comfort">DPD notifies the customer itself</string>
+    <string name="history_mail_reason_other">not for this shipping method</string>
+    <string name="history_mail_stop">Stop</string>
+    <string name="scan_mail_no_email_title">No email address</string>
+    <string name="scan_mail_no_email_message">This customer has no email address in the ERP, so no tracking email will be sent.</string>
+    <string name="scan_mail_assign_without">Assign without email</string>
 </resources>

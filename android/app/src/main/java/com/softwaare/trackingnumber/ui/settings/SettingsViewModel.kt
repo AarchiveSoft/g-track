@@ -53,6 +53,11 @@ class SettingsViewModel(
         }
     }
 
+    /** "E-Mail manuell prüfen": on = ask before every customer email, off = send automatically. */
+    fun setMailManualReview(on: Boolean) {
+        viewModelScope.launch { repository.save(repository.current().copy(mailManualReview = on)) }
+    }
+
     fun testConnection() {
         val settings = _saved.value ?: return
         if (_busy.value) return
