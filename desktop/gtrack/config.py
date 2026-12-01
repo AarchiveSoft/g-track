@@ -79,6 +79,31 @@ class Config:
     # Name sent in the SMTP greeting (EHLO), e.g. the mail domain; blank = this PC's name.
     smtp_local_hostname: str = ""
 
+    # Galaxus dispatch notifications (gtrack/delr.py). Off until set up.
+    delr_enabled: bool = False
+    # "local" = only write the XML files, "test" = upload to Galaxus's test folder (PIT), "live".
+    delr_target: str = "local"
+    # Customer addresses (art_proto.p1_adress_id) of Digitec Galaxus AG: their orders get a DELR and
+    # can be put into Galaxus parcels.
+    # 26864 = customer no. 35902 (Zürich head office, delivery to the warehouses), 36747 = no. 45549 (Dintikon).
+    galaxus_customer_ids: list[str] = field(default_factory=lambda: ["26864", "36747"])
+    # Our supplier number at Galaxus (goes into the file names).
+    delr_supplier_id: str = ""
+    # Sent this long after the assignment, so an undo can still stop it (Galaxus: within 24 h).
+    delr_delay_minutes: int = 60
+    # opentrans_2_1_DG_Subset.xsd from the Galaxus help center; required for "test" and "live".
+    delr_xsd_path: str = ""
+    # Blank = "delr" folder next to config.json. Every generated file is kept there.
+    delr_archive_dir: str = ""
+    sftp_host: str = "ftp.digitecgalaxus.ch"
+    sftp_port: int = 22
+    sftp_user: str = ""
+    sftp_password: str = ""
+    # The server's key, e.g. "SHA256:abc..."; uploads are refused until it is set (the log shows it).
+    sftp_host_key_sha256: str = ""
+    delr_test_dir: str = "/OrderData/Test/partner2dg/"
+    delr_live_dir: str = "/OrderData/Live/partner2dg/"
+
     def csv_path(self) -> Path:
         return Path(self.output_file) if self.output_file else default_output_dir() / CSV_FILE_NAME
 

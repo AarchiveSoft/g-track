@@ -20,6 +20,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -65,6 +66,11 @@ fun AssignScreen(
     onAssignLater: () -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
+    onGalaxusMode: (Boolean) -> Unit = {},
+    onParcelAdd: (String) -> Boolean = { false },
+    onParcelRemove: (String) -> Unit = {},
+    onParcelRetry: () -> Unit = {},
+    onParcelAssign: () -> Unit = {},
 ) {
     // The phone's back button / gesture closes this screen instead of leaving the app.
     BackHandler(onBack = onClose)
@@ -84,39 +90,70 @@ fun AssignScreen(
                 }
             }
 
-            // Personal phones only: switch to a location's orders (e.g. saved for a colleague).
-            if (candidate.availableLocations.isNotEmpty()) {
+            // Galaxus access: one number for several Galaxus orders (typed from the delivery notes).
+            if (candidate.galaxusAvailable) {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(start = 16.dp, end = 16.dp, top = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    FilterChip(
+                        selected = !candidate.galaxusMode,
+                        onClick = { onGalaxusMode(false) },
+                        label = { Text(stringResource(R.string.assign_mode_orders)) },
+                    )
+                    FilterChip(
+                        selected = candidate.galaxusMode,
+                        onClick = { onGalaxusMode(true) },
+                        label = { Text(stringResource(R.string.assign_mode_galaxus)) },
+                    )
+                }
+            }
+
+            if (candidate.galaxusMode) {
                 Box(Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp)) {
-                    ScopeChips(
-                        options = candidate.availableLocations,
-                        current = candidate.scopeLocation,
-                        onSelect = onScopeChange,
-                    )
+                    .weight(1f)
+                    .fillMaxWidth()) {
+                    ParcelEditor(candidate, onParcelAdd, onParcelRemove, onParcelRetry, Modifier.fillMaxSize())
+                    SnackbarHost(snackbarHostState, Modifier.align(Alignment.BottomCenter))
                 }
-            }
-
-            Box(Modifier
-                .weight(1f)
-                .fillMaxWidth()) {
-                when (val orders = candidate.orders) {
-                    OrdersState.NotPaired -> Unit
-                    OrdersState.Loading -> CircularProgressIndicator(Modifier.align(Alignment.Center))
-                    is OrdersState.Failed -> LoadFailed(orders.message, onRetry, onAssignLater, Modifier.align(Alignment.Center))
-                    is OrdersState.Loaded -> OrderList(
-                        orders = orders.orders,
-                        query = query,
-                        onQueryChange = { query = it },
-                        selected = candidate.selected,
-                        trackingNumber = candidate.parsed.trackingNumber,
-                        onSelect = onSelect,
-                    )
+                ParcelActionBar(candidate, onParcelAssign, onAssignLater)
+            } else {
+                // Personal phones only: switch to a location's orders (e.g. saved for a colleague).
+                if (candidate.availableLocations.isNotEmpty()) {
+                    Box(Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 8.dp)) {
+                        ScopeChips(
+                            options = candidate.availableLocations,
+                            current = candidate.scopeLocation,
+                            onSelect = onScopeChange,
+                        )
+                    }
                 }
-                SnackbarHost(snackbarHostState, Modifier.align(Alignment.BottomCenter))
-            }
 
-            ActionBar(candidate, onAssign, onAssignLater)
+                Box(Modifier
+                    .weight(1f)
+                    .fillMaxWidth()) {
+                    when (val orders = candidate.orders) {
+                        OrdersState.NotPaired -> Unit
+                        OrdersState.Loading -> CircularProgressIndicator(Modifier.align(Alignment.Center))
+                        is OrdersState.Failed -> LoadFailed(orders.message, onRetry, onAssignLater, Modifier.align(Alignment.Center))
+                        is OrdersState.Loaded -> OrderList(
+                            orders = orders.orders,
+                            query = query,
+                            onQueryChange = { query = it },
+                            selected = candidate.selected,
+                            trackingNumber = candidate.parsed.trackingNumber,
+                            onSelect = onSelect,
+                        )
+                    }
+                    SnackbarHost(snackbarHostState, Modifier.align(Alignment.BottomCenter))
+                }
+
+                ActionBar(candidate, onAssign, onAssignLater)
+            }
         }
     }
 }

@@ -3,11 +3,15 @@
 from __future__ import annotations
 
 import logging
+import re
 import threading
+from contextlib import contextmanager
 from datetime import date, datetime, timedelta
+from decimal import Decimal
 
+from .delr import DelrAddress, DelrInfo, DelrItem
 from .mail import MailInfo
-from .orders import Order
+from .orders import Order, OrderLocked
 
 log = logging.getLogger(__name__)
 
@@ -117,6 +121,31 @@ WHERE ds.o1_ordernummer = ?
 ORDER BY ap.p1_adress_id
 """
 
+# Galaxus DELR (gtrack/delr.py). Checked on the real data (2026-12-01): Galaxus orders keep the Galaxus
+# order ID in o1_referenz (9 digits, "SVC..." for service cases); the delivery address is split as
+# _2 name, _3 addition, _4 street (sometimes o2_lieferadresse_6 instead), _5 ZIP, o3_lieferadresse_7 city.
+DELR_HEADER_SQL = """
+SELECT FIRST ap.p1_adress_id, ds.o1_referenz, ds.o3_versand_tracking_nr,
+       ds.o2_lieferadresse_2, ds.o2_lieferadresse_3, ds.o2_lieferadresse_4, ds.o2_lieferadresse_6,
+       ds.o2_lieferadresse_5, ds.o3_lieferadresse_7, li.la1_alpha_2
+FROM do_stamm ds
+JOIN art_proto ap      ON ap.p1_ordernummer = ds.o1_ordernummer
+LEFT JOIN land_iso li  ON li.la1_id = ds.o3_lieferadresse_land_id
+WHERE ds.o1_ordernummer = ?
+ORDER BY ap.p1_adress_id
+"""
+
+# Product lines only: text lines have no article, shipping-cost lines are flagged.
+DELR_ITEMS_SQL = """
+SELECT ap.p1_artikelnummer, r.r2_ean_nummer, ap.p1_menge
+FROM art_proto ap
+JOIN artikel r ON r.r1_artikel_id = ap.p1_artikel_id
+WHERE ap.p1_ordernummer = ?
+  AND COALESCE(ap.p2_versandkostenartikel, 'n') <> 'j'
+  AND ap.p1_menge > 0
+ORDER BY ap.p1_art_proto_id
+"""
+
 TRACKING_WIDTH_SQL = """
 SELECT c.width
 FROM SYS.SYSTABCOL c
@@ -137,6 +166,34 @@ def _date(value) -> date | None:
     if isinstance(value, datetime):
         return value.date()
     return value if isinstance(value, date) else None
+
+
+# SQL Anywhere error -210: "User 'org' has the row in 'do_stamm' locked" (German: "Benutzer 'org' hat die
+# Zeile ... gesperrt"). Happens when the order is open in the ERP: after blocking_timeout (5 s) the
+# statement gives up. Seen 2026-11-13; the phone used to say "Datenbank nicht erreichbar".
+_ROW_LOCKED = "(-210)"
+# The ERP user who has the order open. str() of a pyodbc error also quotes the SQLSTATE ('40001'), so
+# match the user by the word in front of it (German or English driver messages).
+_LOCKED_BY = re.compile(r"(?:Benutzer|User) '([^']+)'", re.IGNORECASE)
+
+
+def locked_message(order_number: str, error_text: str) -> str:
+    """The German message for the phone, naming the ERP user who has the order open if known."""
+    match = _LOCKED_BY.search(error_text)
+    who = f" (Benutzer {match.group(1)})" if match else ""
+    return f"Auftrag {order_number} ist im ERP gerade geöffnet{who}. Bitte dort schliessen und erneut zuordnen."
+
+
+@contextmanager
+def _explain_lock(order_number: str):
+    """Turns the ERP's row lock into OrderLocked; other database errors pass unchanged."""
+    try:
+        yield
+    except Exception as exc:
+        if _ROW_LOCKED in str(exc):
+            log.warning("Order %s is locked in the ERP: %s", order_number, exc)
+            raise OrderLocked(locked_message(order_number, str(exc))) from exc
+        raise
 
 
 def _order_from_row(row) -> Order:
@@ -192,13 +249,15 @@ class SqlAnywhereOrderRepository:
         return [_order_from_row(row) for row in rows]
 
     def get_order(self, order_number: str) -> Order | None:
-        rows = self._query(ORDER_BY_NUMBER_SQL, order_number)
+        with _explain_lock(order_number):
+            rows = self._query(ORDER_BY_NUMBER_SQL, order_number)
         return _order_from_row(rows[0]) if rows else None
 
     def update_tracking(self, order_number: str, expected: str, new: str) -> int:
         connection = self._connect()
         try:
-            cursor = connection.execute(UPDATE_TRACKING_SQL, new, order_number, expected)
+            with _explain_lock(order_number):
+                cursor = connection.execute(UPDATE_TRACKING_SQL, new, order_number, expected)
             changed = cursor.rowcount
             if changed == 1:
                 connection.commit()
@@ -235,6 +294,29 @@ class SqlAnywhereOrderRepository:
         row = rows[0]
         return MailInfo(delivery_email=_text(row[0]), customer_email=_text(row[1]),
                         language=_text(row[2]).lower(), shipping=_text(row[3]))
+
+    def delr_info(self, order_number: str) -> DelrInfo | None:
+        if not order_number.isdigit():  # integer column
+            return None
+        connection = self._connect()
+        try:
+            header = connection.execute(DELR_HEADER_SQL, order_number).fetchall()
+            if not header:
+                return None
+            items = connection.execute(DELR_ITEMS_SQL, order_number).fetchall()
+        finally:
+            connection.close()
+        row = header[0]
+        street = _text(row[5]) or _text(row[6])
+        return DelrInfo(
+            order_number=order_number,
+            customer_id=_text(row[0]),
+            reference=_text(row[1]),
+            tracking="" if row[2] is None else str(row[2]),
+            address=DelrAddress(name=_text(row[3]), name2=_text(row[4]), street=street, zip_code=_text(row[7]),
+                                city=_text(row[8]), country_code=_text(row[9]).upper() or "CH"),
+            items=tuple(DelrItem(_text(i[0]), _text(i[1]), Decimal(str(i[2]))) for i in items),
+        )
 
     def update_statement(self) -> str:
         return UPDATE_TRACKING_SQL
@@ -306,6 +388,18 @@ class DemoOrderRepository:
             return None
         return MailInfo(delivery_email=order.delivery_email, customer_email=order.customer_email,
                         language="d", shipping=order.shipping)
+
+    def delr_info(self, order_number: str) -> DelrInfo | None:
+        """Demo orders aren't Galaxus orders unless their customer is listed in galaxus_customer_ids."""
+        with self._lock:
+            order = self._orders.get(order_number)
+        if order is None:
+            return None
+        return DelrInfo(order_number=order_number, customer_id=order.address_id, reference="900" + order_number,
+                        tracking=order.tracking,
+                        address=DelrAddress(f"{order.first_name} {order.last_name}", "", "Musterstrasse 1",
+                                            order.zip_code, "Musterstadt", "CH"),
+                        items=(DelrItem("DEMO-1", "7612345678900", Decimal(1)),))
 
     def update_statement(self) -> str:
         return UPDATE_TRACKING_SQL

@@ -33,7 +33,15 @@ data class AppSettings(
     val locationName: String = "",
     /** On: ask before every customer email. Off: send automatically (can be stopped in History). */
     val mailManualReview: Boolean = false,
+    /** Galaxus parcels as G-Track Desktop last reported: "always", "optional" or "". */
+    val galaxusAccess: String = "",
+    /** The person's own switch, only used with "optional" (stand-ins). */
+    val galaxusEnabled: Boolean = false,
 ) {
+    /** Show the Galaxus parcel mode on the order screen. */
+    val galaxusAvailable: Boolean
+        get() = galaxusAccess == "always" || (galaxusAccess == "optional" && galaxusEnabled)
+
     /** Paired with a personal or a location code: scans go through the order list. */
     val hasOrderScope: Boolean get() = userLogin.isNotBlank() || locationId.isNotBlank()
 
@@ -68,6 +76,8 @@ class SettingsRepository(context: Context) {
         val locationId = stringPreferencesKey("location_id")
         val locationName = stringPreferencesKey("location_name")
         val mailManualReview = booleanPreferencesKey("mail_manual_review")
+        val galaxusAccess = stringPreferencesKey("galaxus_access")
+        val galaxusEnabled = booleanPreferencesKey("galaxus_enabled")
     }
 
     private fun read(p: Preferences): AppSettings {
@@ -85,6 +95,8 @@ class SettingsRepository(context: Context) {
             locationId = p[Keys.locationId] ?: d.locationId,
             locationName = p[Keys.locationName] ?: d.locationName,
             mailManualReview = p[Keys.mailManualReview] ?: d.mailManualReview,
+            galaxusAccess = p[Keys.galaxusAccess] ?: d.galaxusAccess,
+            galaxusEnabled = p[Keys.galaxusEnabled] ?: d.galaxusEnabled,
         )
     }
 
@@ -101,5 +113,7 @@ class SettingsRepository(context: Context) {
         p[Keys.locationId] = s.locationId.trim()
         p[Keys.locationName] = s.locationName.trim()
         p[Keys.mailManualReview] = s.mailManualReview
+        p[Keys.galaxusAccess] = s.galaxusAccess
+        p[Keys.galaxusEnabled] = s.galaxusEnabled
     }
 }

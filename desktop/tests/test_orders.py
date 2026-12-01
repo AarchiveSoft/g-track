@@ -341,7 +341,8 @@ def test_carrier_detection_and_links():
     assert detect_carrier("993710424210008738") == Carrier.POST
     assert detect_carrier("06085106201938") == Carrier.DPD
     assert detect_carrier("1Z999AA10123456784") == Carrier.UNKNOWN
-    assert tracking_url("06085106201938").endswith("/parcel/06085106201938")
+    assert tracking_url("06085106201938") == (
+        "https://www.dpdgroup.com/ch/mydpd/my-parcels/incoming?parcelNumber=06085106201938")
     assert "993710424210008738" in tracking_url("993710424210008738")
     assert tracking_url("ABC") is None
 
@@ -352,3 +353,32 @@ def test_bare_computer_name_falls_back_to_ip(tmp_path, monkeypatch):
     monkeypatch.setattr("gtrack.web.qr_svg", lambda text: links.append(text) or "<svg/>")
     call(api, "GET", "/pair", token="", query={"user": "max.muster"}, host="SERVER01:8765")
     assert parse_qs(urlsplit(links[0]).query)["host"] == ["10.0.0.5"]
+
+
+def test_order_open_in_the_erp_gets_a_clear_message(tmp_path):
+    """SQL Anywhere -210 (row locked) used to reach the phone as "Datenbank nicht erreichbar"."""
+    import pyodbc
+
+    from gtrack.database import _explain_lock, locked_message
+    from gtrack.orders import OrderLocked
+
+    erp_error = pyodbc.Error("40001", "[40001] [Sybase][ODBC Driver][SQL Anywhere]Benutzer 'org' hat die Zeile "
+                                      "in 'do_stamm' gesperrt (-210) (SQLExecDirectW)")
+    with pytest.raises(OrderLocked) as caught:
+        with _explain_lock("250831"):
+            raise erp_error
+    assert str(caught.value) == locked_message("250831", str(erp_error))
+    assert "250831" in str(caught.value) and "Benutzer org" in str(caught.value)
+
+    with pytest.raises(pyodbc.Error):  # anything else stays a database error
+        with _explain_lock("250831"):
+            raise pyodbc.Error("08001", "connection failed")
+
+    class LockedRepo(DemoOrderRepository):
+        def update_tracking(self, order_number, expected, new):
+            raise OrderLocked(locked_message(order_number, str(erp_error)))
+
+    api, _ = make_api(tmp_path, dry_run=False, repository=LockedRepo())
+    body = json.dumps({"orderNumber": "240500", "trackingNumber": "993700000000000001"}).encode()
+    response = api.handle("POST", "/assign", {}, TOKEN, body, "10.0.0.9", "")
+    assert response.status == 409 and "im ERP gerade geöffnet" in response.body["message"]

@@ -15,6 +15,7 @@ object OrderJson {
         return OrderPage(
             orders = parseOrders(body),
             mail = parseMailState(JSONObject(body).optJSONObject("mail")),
+            galaxus = JSONObject(body).optString("galaxus"),
             availableLocations = if (locations == null) emptyList() else List(locations.length()) { i ->
                 val loc = locations.getJSONObject(i)
                 LocationOption(loc.getString("id"), loc.getString("name"))
@@ -37,6 +38,30 @@ object OrderJson {
             json.getJSONArray("trackingNumbers").toStrings(),
             json.optBoolean("dryRun"),
             parseMail(json.optJSONObject("mail")))
+    }
+
+    /** Answer of POST /galaxus/check and /galaxus/assign. */
+    fun parseParcel(body: String): ParcelResult {
+        val json = JSONObject(body)
+        val array = json.getJSONArray("orders")
+        return ParcelResult(
+            orders = List(array.length()) { i ->
+                val o = array.getJSONObject(i)
+                ParcelOrder(
+                    orderNumber = o.getString("orderNumber"),
+                    ok = o.optBoolean("ok"),
+                    message = o.nullableString("message"),
+                    status = o.nullableString("status"),
+                    addressId = o.optString("addressId"),
+                    galaxusOrderId = o.optString("galaxusOrderId"),
+                    city = o.optString("city"),
+                    zip = o.optString("zip"),
+                    date = o.nullableString("date"),
+                    items = o.optInt("items"),
+                )
+            },
+            dryRun = json.optBoolean("dryRun"),
+        )
     }
 
     /** Answer of POST /mail/cancel. */

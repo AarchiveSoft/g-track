@@ -128,9 +128,13 @@ automatically or after a Yes/No question if *E-Mail manuell prüfen* is on in th
   - **Other carriers:** none.
 - **Never twice:** a number gets at most one email, also when assigned again. Sent numbers are remembered for
   60 days in `mail_queue.json` (next to `config.json`), which also keeps pending emails across restarts.
+- **Look and texts:** the layout is `assets/Mailing/tracking_email.html` (Jinja2), with one box and button per
+  parcel. The words in German, French and English are in `_TEXTS` in `gtrack/mail.py`. To check a change,
+  run `.venv\Scripts\python assets\Mailing\render_preview.py` and open the `tracking_email_preview_*.html` files;
+  they're rendered by the same code that sends. A plain-text version goes along for mail apps without HTML.
 - **Test mode** (`mail_test_mode`, on by default): every email goes only to `mail_test_recipient` (several
-  addresses in one text, separated by commas), marked
-  `[TEST]`, with the real recipients on top. Without a test recipient nothing is sent.
+  addresses in one text, separated by commas), marked `[TEST]`, with the real recipients in a box on top.
+  Without a test recipient nothing is sent.
 - **Sending:** SMTP with STARTTLS. `smtp_user`/`smtp_password` stay empty for a relay that accepts mail by the
   sender's IP address, like the Google Workspace SMTP relay. The server's **public** IP must be allowed there;
   each site has its own (find it with `Invoke-RestMethod https://api.ipify.org` on the server).
@@ -270,6 +274,9 @@ ever stop. A start while G-Track is already running exits at once. The installer
 hands back to the background. Only one copy can own the port and the files at a time. While the window is closed,
 activity and watchdog warnings go to `gtrack.log`; the phones show watchdog warnings in *History* either way.
 Pending watchdog re-checks are kept in memory, so they're lost when the window takes over or the server restarts.
+
+**Checking a server without a phone:** `installer\check_server.ps1`, run on the server, goes through the order
+list, assign, undo and email queue like the app does. It only runs with `db_dry_run` on and emails in test mode.
 
 **Editing `config.json` by hand** on the server: the task starts G-Track every 5 minutes, which can happen between
 stopping it and saving, and it would then run with the old file. So disable the task first (admin PowerShell):

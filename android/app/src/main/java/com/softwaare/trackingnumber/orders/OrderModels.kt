@@ -57,6 +57,31 @@ data class OrderPage(
     val orders: List<OrderSummary>,
     val availableLocations: List<LocationOption>,
     val mail: MailState = MailState(),
+    /** Galaxus parcels for this person: "always", "optional" (switch in Settings) or "" (not shown). */
+    val galaxus: String = "",
+)
+
+/**
+ * One typed order number of a Galaxus parcel, as the server checked it. [ok] false: [message] says
+ * why (German, from the server). [status] "already": the number is in the order already.
+ */
+data class ParcelOrder(
+    val orderNumber: String,
+    val ok: Boolean,
+    val message: String? = null,
+    val status: String? = null,
+    val addressId: String = "",
+    val galaxusOrderId: String = "",
+    val city: String = "",
+    val zip: String = "",
+    val date: String? = null,
+    val items: Int = 0,
+)
+
+/** Answer of POST /galaxus/check and /galaxus/assign. */
+data class ParcelResult(
+    val orders: List<ParcelOrder>,
+    val dryRun: Boolean = false,
 )
 
 /** Answer of POST /check: is the number still in the order? status = present, missing or unknown. */

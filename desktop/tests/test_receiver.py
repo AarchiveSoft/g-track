@@ -14,7 +14,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from gtrack.api import Api  # noqa: E402
-from gtrack.config import Config, load_config, save_config  # noqa: E402
+from gtrack.config import Config, ConfigUnreadable, load_config, save_config  # noqa: E402
 from gtrack.database import DemoOrderRepository  # noqa: E402
 from gtrack.orders import OrderService  # noqa: E402
 from gtrack.pairing import pairing_uri  # noqa: E402
@@ -155,6 +155,15 @@ def test_config_roundtrip_and_token(tmp_path, monkeypatch):
     config.port = 9000
     save_config(config, path)
     assert load_config(path) == Config(port=9000, token=config.token)
+
+
+def test_broken_config_is_left_alone(tmp_path):
+    path = tmp_path / "config.json"
+    broken = '{"token": "abc", "mail_test_recipient": "a@example.com", "b@example.com",\n}'
+    path.write_text(broken, encoding="utf-8")
+    with pytest.raises(ConfigUnreadable):
+        load_config(path)
+    assert path.read_text(encoding="utf-8") == broken  # not replaced by defaults
 
 
 def test_pairing_uri():

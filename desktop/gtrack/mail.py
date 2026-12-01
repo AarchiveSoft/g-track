@@ -21,7 +21,6 @@ In test mode every email goes only to mail_test_recipient, with the real recipie
 
 from __future__ import annotations
 
-import html
 import json
 import logging
 import re
@@ -29,12 +28,15 @@ import smtplib
 import threading
 from dataclasses import asdict, dataclass
 from datetime import datetime, time as dtime, timedelta
+from functools import lru_cache
 from email.message import EmailMessage
 from email.utils import make_msgid
 from pathlib import Path
 from typing import Callable, Protocol
 
-from .carriers import CARRIERS, Carrier, detect_carrier, tracking_url
+from resource_utils import resource_path
+
+from .carriers import Carrier, detect_carrier, tracking_url
 from .config import Config
 
 log = logging.getLogger(__name__)
@@ -62,7 +64,8 @@ class MailRepository(Protocol):
 
 
 class MailSender(Protocol):
-    def send(self, message: EmailMessage) -> None: ...
+    def send(self, message: EmailMessage) -> dict | None:
+        """Hands the message to the mail server. Returns the recipients it refused (others got it)."""
 
 
 # --- rules ------------------------------------------------------------------------------------
@@ -99,57 +102,126 @@ def send_time(now: datetime, send_at: dtime, delay: timedelta) -> datetime:
     return batch if now < batch else now + delay
 
 
-# --- texts (drafts) ---------------------------------------------------------------------------
+# --- texts ------------------------------------------------------------------------------------
+# The layout is assets/Mailing/tracking_email.html (Jinja2); these are the words that go into it.
+# "{order}" is the order number; in intro_* it is shown in bold.
+
+TEMPLATE = Path("assets/Mailing/tracking_email.html")
+LOGO_URL = "https://www.graphicart.ch/shop/images/logos/ga-logo-rgb.png"
 
 _TEXTS = {
     "d": {
+        "html_language": "de",
         "subject": "Ihre Bestellung {order} ist unterwegs",
+        "preheader_one": "Ihre Bestellung {order} ist unterwegs – jetzt Sendung verfolgen.",
+        "preheader_many": "Ihre Bestellung {order} ist unterwegs – jetzt Sendungen verfolgen.",
+        "eyebrow": "Versandbestätigung",
+        "headline": "Ihre Bestellung ist unterwegs.",
         "greeting": "Guten Tag",
-        "intro_one": "Ihre Bestellung {order} hat unser Lager verlassen. Sie können die Sendung hier verfolgen:",
-        "intro_many": "Ihre Bestellung {order} hat unser Lager verlassen. Sie können die Sendungen hier verfolgen:",
+        "intro_one": "Ihre Bestellung <b>{order}</b> wird unser Lager heute verlassen. <br>"
+                     "Sie können Ihre Sendung in Kürze über den folgenden Link verfolgen.",
+        "intro_many": "Ihre Bestellung <b>{order}</b> wird unser Lager heute verlassen. <br>"
+                      "Sie können Ihre Sendungen in Kürze über die folgenden Links verfolgen.",
+        "track_label": "Sendung verfolgen",
         "questions": "Bei Fragen antworten Sie einfach auf diese E-Mail.",
         "closing": "Freundliche Grüsse",
-        "parcel": "Paket",
+        "footer_note": "Dies ist eine automatisch erstellte Versandmitteilung.",
+        "post": "Schweizer Post",
     },
     "f": {
+        "html_language": "fr",
         "subject": "Votre commande {order} est en route",
+        "preheader_one": "Votre commande {order} est en route – suivez votre colis.",
+        "preheader_many": "Votre commande {order} est en route – suivez vos colis.",
+        "eyebrow": "Confirmation d’expédition",
+        "headline": "Votre commande est en route.",
         "greeting": "Bonjour",
-        "intro_one": "Votre commande {order} a quitté notre entrepôt. Vous pouvez suivre votre colis ici :",
-        "intro_many": "Votre commande {order} a quitté notre entrepôt. Vous pouvez suivre vos colis ici :",
+        "intro_one": "Votre commande <b>{order}</b> quittera notre entrepôt aujourd’hui. <br>"
+                     "Vous pourrez bientôt suivre votre colis à l’aide du lien suivant.",
+        "intro_many": "Votre commande <b>{order}</b> quittera notre entrepôt aujourd’hui. <br>"
+                      "Vous pourrez bientôt suivre vos colis à l’aide des liens suivants.",
+        "track_label": "Suivre le colis",
         "questions": "Pour toute question, il vous suffit de répondre à cet e-mail.",
         "closing": "Meilleures salutations",
-        "parcel": "Colis",
+        "footer_note": "Ceci est un avis d’expédition généré automatiquement.",
+        "post": "La Poste Suisse",
     },
     "e": {
+        "html_language": "en",
         "subject": "Your order {order} is on its way",
+        "preheader_one": "Your order {order} is on its way – track your parcel now.",
+        "preheader_many": "Your order {order} is on its way – track your parcels now.",
+        "eyebrow": "Shipping confirmation",
+        "headline": "Your order is on its way.",
         "greeting": "Hello",
-        "intro_one": "Your order {order} has left our warehouse. You can track your parcel here:",
-        "intro_many": "Your order {order} has left our warehouse. You can track your parcels here:",
+        "intro_one": "Your order <b>{order}</b> will leave our warehouse today. <br>"
+                     "You will shortly be able to track your parcel using the link below.",
+        "intro_many": "Your order <b>{order}</b> will leave our warehouse today. <br>"
+                      "You will shortly be able to track your parcels using the links below.",
+        "track_label": "Track parcel",
         "questions": "If you have any questions, simply reply to this email.",
         "closing": "Kind regards",
-        "parcel": "Parcel",
+        "footer_note": "This is an automatically generated shipping notification.",
+        "post": "Swiss Post",
     },
 }
+
+_TAG = re.compile(r"<[^>]+>")
+
+
+def display_number(number: str) -> str:
+    """As printed on the label: Post 99.37.104242.10010235, DPD 0608 5106 2019 60."""
+    carrier = detect_carrier(number)
+    if carrier == Carrier.POST:
+        return f"{number[:2]}.{number[2:4]}.{number[4:10]}.{number[10:]}"
+    if carrier == Carrier.DPD:
+        return " ".join(number[i:i + 4] for i in range(0, len(number), 4))
+    return number
+
+
+def _carrier_label(number: str, t: dict) -> str:
+    # Only Post and DPD Classic get emails (skip_reason).
+    return t["post"] if detect_carrier(number) == Carrier.POST else "DPD Classic"
+
+
+@lru_cache(maxsize=1)
+def _template():
+    from jinja2 import Environment, FileSystemLoader, select_autoescape  # only needed when sending
+
+    env = Environment(loader=FileSystemLoader(resource_path(TEMPLATE.parent)), autoescape=select_autoescape(["html"]))
+    return env.get_template(TEMPLATE.name)
 
 
 def render(language: str, order_number: str, numbers: list[str], note: str = "") -> tuple[str, str, str]:
     """(subject, plain text, HTML) in the customer's language. `note` goes on top (test mode)."""
-    t = _TEXTS.get(language, _TEXTS["d"])
-    intro = (t["intro_one"] if len(numbers) == 1 else t["intro_many"]).format(order=order_number)
-    lines = []
-    for number in numbers:
-        carrier = CARRIERS.get(detect_carrier(number))
-        lines.append((f"{carrier.name if carrier else t['parcel']} {number}", tracking_url(number) or ""))
+    from markupsafe import Markup
 
-    text = "\n".join([*([note, ""] if note else []), t["greeting"], "", intro, "",
-                      *(f"{label}: {url}" for label, url in lines), "",
-                      t["questions"], "", t["closing"], COMPANY, ""])
-    e = html.escape
-    items = "".join(f'<li><a href="{e(url)}">{e(label)}</a></li>' for label, url in lines)
-    body = (f"{f'<p><b>{e(note)}</b></p>' if note else ''}"
-            f"<p>{e(t['greeting'])}</p><p>{e(intro)}</p><ul>{items}</ul>"
-            f"<p>{e(t['questions'])}</p><p>{e(t['closing'])}<br>{e(COMPANY)}</p>")
-    html_text = f'<!doctype html><html><body style="font-family:Arial,sans-serif;font-size:14px">{body}</body></html>'
+    t = _TEXTS.get(language, _TEXTS["d"])
+    many = len(numbers) > 1
+    intro = t["intro_many"] if many else t["intro_one"]
+    parcels = [{"carrier": _carrier_label(n, t), "number": display_number(n), "url": tracking_url(n) or ""}
+               for n in numbers]
+    html_text = _template().render(
+        html_language=t["html_language"],
+        subject=t["subject"].format(order=order_number),
+        preheader=(t["preheader_many"] if many else t["preheader_one"]).format(order=order_number),
+        logo_url=LOGO_URL,
+        test_note=note,
+        eyebrow=t["eyebrow"],
+        headline=t["headline"],
+        greeting=t["greeting"],
+        # The text's own tags (<b>, <br>) stay; the order number is escaped.
+        introduction=Markup(intro).format(order=order_number),
+        track_label=t["track_label"],
+        parcels=parcels,
+        questions=t["questions"],
+        closing=t["closing"],
+        footer_note=t["footer_note"],
+    )
+    plain_intro = _TAG.sub("", intro.replace("<br>", "\n")).format(order=order_number)
+    text = "\n".join([*([note, ""] if note else []), t["greeting"], "", plain_intro, "",
+                      *(f"{p['carrier']} {p['number']}: {p['url']}" for p in parcels), "",
+                      t["questions"], "", t["closing"], COMPANY, "", t["footer_note"], ""])
     return t["subject"].format(order=order_number), text, html_text
 
 
@@ -182,7 +254,7 @@ class SmtpSender:
     def __init__(self, config: Config) -> None:
         self.config = config
 
-    def send(self, message: EmailMessage) -> None:
+    def send(self, message: EmailMessage) -> dict:
         c = self.config
         with smtplib.SMTP(c.smtp_server, c.smtp_port, local_hostname=c.smtp_local_hostname or None,
                           timeout=30) as smtp:
@@ -190,7 +262,8 @@ class SmtpSender:
                 smtp.starttls()
             if c.smtp_user:
                 smtp.login(c.smtp_user, c.smtp_password)
-            smtp.send_message(message)
+            # Raises if no recipient was accepted; returns the refused ones if only some were.
+            return smtp.send_message(message)
 
 
 class MailQueue:
@@ -317,7 +390,7 @@ class MailQueue:
         if message is None:
             return
         try:
-            self._sender.send(message)
+            refused = self._sender.send(message) or {}
         except Exception as exc:
             with self._lock:
                 for record in to_send:
@@ -338,7 +411,14 @@ class MailQueue:
             self._save()
         numbers = ", ".join(r.tracking_number for r in to_send)
         prefix = "[Test] " if self.test_mode else ""
-        log.info("%sMail for order %s sent to %d recipient(s): %s", prefix, order_number, len(to), numbers)
+        # "Accepted" is all we can know: delivery happens later at the mail provider. To trace an email
+        # there (e.g. Google Admin console, Email Log Search), search for the Message-ID.
+        # Test addresses are our own, so they're logged; customer addresses only as a count.
+        sent_to = message["To"] if self.test_mode else f"{len(to)} recipient(s)"
+        log.info("%sMail for order %s (%s) accepted by the mail server for %s, Message-ID %s",
+                 prefix, order_number, numbers, sent_to, message["Message-ID"])
+        if refused:
+            log.warning("Mail for order %s: the mail server refused %s", order_number, ", ".join(refused))
         self._on_event(f"{prefix}Tracking-Mail für Auftrag {order_number} gesendet ({numbers})")
 
     def _message(self, order_number: str, numbers: list[str], language: str, to: list[str]) -> EmailMessage | None:

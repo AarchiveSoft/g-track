@@ -109,6 +109,12 @@ class ConcurrentChange(OrderError):
     status = 409
 
 
+class OrderLocked(OrderError):
+    """The order is open in the ERP, which locks its row until it's closed there."""
+
+    status = 409
+
+
 @dataclass
 class AssignResult:
     status: str  # "ok", "already", "not_assigned", "dry_run"

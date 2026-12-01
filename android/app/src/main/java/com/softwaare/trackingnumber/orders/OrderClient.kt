@@ -72,6 +72,30 @@ class OrderClient(private val client: OkHttpClient) {
     suspend fun unassign(settings: AppSettings, orderNumber: String, addressId: String, trackingNumber: String) =
         change("unassign", settings, orderNumber, addressId, trackingNumber)
 
+    /** Checks the typed order numbers of a Galaxus parcel (all at once, so duplicates and a second
+     *  delivery address are found too). */
+    suspend fun galaxusCheck(settings: AppSettings, trackingNumber: String, orderNumbers: List<String>) =
+        parcel("check", settings, trackingNumber, orderNumbers)
+
+    /** Writes the number into all orders of the parcel; the server checks everything again first. */
+    suspend fun galaxusAssign(settings: AppSettings, trackingNumber: String, orderNumbers: List<String>) =
+        parcel("assign", settings, trackingNumber, orderNumbers)
+
+    private suspend fun parcel(
+        path: String,
+        settings: AppSettings,
+        trackingNumber: String,
+        orderNumbers: List<String>,
+    ): OrderResult<ParcelResult> {
+        val body = JSONObject()
+            .put("trackingNumber", trackingNumber)
+            .put("orderNumbers", JSONArray(orderNumbers))
+            .toString()
+            .toRequestBody(JSON)
+        val url = baseUrl(settings).newBuilder().addPathSegment("galaxus").addPathSegment(path).build()
+        return execute(Request.Builder().url(url).post(body), settings, OrderJson::parseParcel)
+    }
+
     /** Stops a pending customer email (History). Fails if it was already sent. */
     suspend fun cancelMail(settings: AppSettings, orderNumber: String, trackingNumber: String):
             OrderResult<MailStatus> {

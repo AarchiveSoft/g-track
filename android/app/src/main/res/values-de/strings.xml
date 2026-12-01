@@ -108,4 +108,26 @@
     <string name="scan_mail_no_email_title">Keine E-Mail-Adresse</string>
     <string name="scan_mail_no_email_message">Für diesen Kunden ist im ERP keine E-Mail-Adresse hinterlegt. Es wird keine Tracking-Mail gesendet.</string>
     <string name="scan_mail_assign_without">Ohne Mail zuordnen</string>
+    <string name="assign_mode_orders">Aufträge</string>
+    <string name="assign_mode_galaxus">Galaxus-Paket</string>
+    <string name="parcel_hint">Auftragsnummern der Lieferscheine in diesem Paket eintippen. Jede wird sofort geprüft.</string>
+    <string name="parcel_order_label">Auftragsnummer</string>
+    <string name="parcel_add">Hinzufügen</string>
+    <string name="parcel_checking">Wird geprüft…</string>
+    <string name="parcel_order_ok">Galaxus %1$s · %2$s %3$s · %4$d Artikel</string>
+    <string name="parcel_order_already">Nummer steht schon im Auftrag</string>
+    <string name="parcel_remove">Entfernen</string>
+    <string name="parcel_summary_empty">Noch keine Aufträge erfasst</string>
+    <string name="parcel_summary_ready">%1$d Aufträge geprüft</string>
+    <string name="parcel_summary_errors">%1$d von %2$d Aufträgen korrigieren</string>
+    <string name="parcel_assign">%1$d Aufträge zuordnen</string>
+    <string name="parcel_confirm_title">Paket zuordnen?</string>
+    <string name="parcel_confirm_message">%1$s wird in %2$d Aufträge geschrieben: %3$s</string>
+    <string name="parcel_duplicate">%1$s ist schon in der Liste</string>
+    <string name="scan_parcel_assigned">%1$s → %2$d Galaxus-Aufträge</string>
+    <string name="scan_parcel_assigned_test">Testmodus: würde %1$d Aufträgen zugeordnet</string>
+    <string name="settings_galaxus">Galaxus</string>
+    <string name="settings_galaxus_parcels">Galaxus-Pakete</string>
+    <string name="settings_galaxus_always">In G-Track Desktop eingeschaltet.</string>
+    <string name="settings_galaxus_optional">Ein: Auf dem Auftragsbildschirm gibt es „Galaxus-Paket“, um eine Sendungsnummer mehreren Galaxus-Aufträgen zuzuordnen.</string>
 </resources>

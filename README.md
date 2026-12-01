@@ -251,7 +251,7 @@ The full reference, including the SQL used, is in **[desktop/README.md](desktop/
 ## Development
 
 ```bash
-# Desktop: 74 tests, demo data only, no database needed
+# Desktop: 76 tests, demo data only, no database needed
 cd desktop && .venv\Scripts\python -m pytest
 ```
 

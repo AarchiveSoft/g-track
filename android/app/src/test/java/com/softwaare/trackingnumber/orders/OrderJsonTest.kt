@@ -2,6 +2,7 @@ package com.softwaare.trackingnumber.orders
 
 import org.json.JSONException
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -107,6 +108,39 @@ class OrderJsonTest {
         assertEquals("dry_run", outcome.status)
         assertEquals(2, outcome.trackingNumbers.size)
         assertTrue(outcome.dryRun)
+        assertEquals("none", outcome.mail.status)  // older server: no "mail"
+    }
+
+    @Test
+    fun mail_parsedFromOutcomeCheckAndPage() {
+        val outcome = OrderJson.parseOutcome(
+            """{"status": "ok", "orderNumber": "250369", "trackingNumbers": ["993710424210008738"],
+                "dryRun": false, "mail": {"status": "pending", "sendAt": "2026-11-02T17:00:00",
+                "sentAt": null, "reason": null}}"""
+        )
+        assertTrue(outcome.mail.isPending)
+        assertEquals("2026-11-02T17:00:00", outcome.mail.sendAt)
+        assertNull(outcome.mail.sentAt)
+
+        val check = OrderJson.parseCheck(
+            """{"status": "ok", "results": [{"orderNumber": "1", "trackingNumber": "2", "status": "present",
+                "mail": {"status": "skipped", "sendAt": null, "sentAt": null, "reason": "dpd_comfort"}}]}"""
+        )
+        assertEquals("dpd_comfort", check[0].mail.reason)
+
+        val page = OrderJson.parsePage(ordersBody.replaceFirst(
+            "\"orders\":", "\"mail\": {\"enabled\": true, \"testMode\": true}, \"orders\":"))
+        assertTrue(page.mail.enabled && page.mail.testMode)
+        assertFalse(OrderJson.parsePage(ordersBody).mail.enabled)
+    }
+
+    @Test
+    fun orderMail_optional() {
+        assertNull(OrderJson.parseOrders(ordersBody)[0].mail)  // no number sent, or emails off
+        val marked = OrderJson.parseOrders(ordersBody.replaceFirst(
+            "\"orderNumber\":", "\"mail\": {\"possible\": false, \"reason\": \"no_email\"}, \"orderNumber\":"))
+        assertTrue(marked[0].mail!!.noEmail)
+        assertFalse(marked[0].mail!!.possible)
     }
 
     @Test
@@ -114,5 +148,32 @@ class OrderJsonTest {
         assertEquals("Feld voll", OrderJson.errorMessage("""{"status": "error", "message": "Feld voll"}"""))
         assertNull(OrderJson.errorMessage("""{"status": "error"}"""))
         assertNull(OrderJson.errorMessage("<html>Bad Gateway</html>"))
+    }
+
+    @Test
+    fun galaxusAccess_optional() {
+        assertEquals("", OrderJson.parsePage(ordersBody).galaxus)
+        assertEquals("optional", OrderJson.parsePage(ordersBody.replaceFirst("{", "{\"galaxus\": \"optional\", ")).galaxus)
+    }
+
+    @Test
+    fun parcel_parsesCheckedOrders() {
+        val result = OrderJson.parseParcel("""
+            {"status": "ok", "dryRun": false, "orders": [
+              {"orderNumber": "251914", "ok": true, "message": null, "status": null, "addressId": "26864",
+               "galaxusOrderId": "214139636", "name": "Digitec Galaxus AG", "street": "Ferroring 23",
+               "zip": "5612", "city": "Villmergen", "date": "2026-12-01", "documentType": "invoice", "items": 14},
+              {"orderNumber": "999999", "ok": false, "message": "Auftrag 999999 nicht gefunden", "status": null}
+            ]}""")
+        assertEquals(2, result.orders.size)
+        val ok = result.orders[0]
+        assertTrue(ok.ok)
+        assertEquals("214139636", ok.galaxusOrderId)
+        assertEquals(14, ok.items)
+        assertNull(ok.message)
+        assertNull(ok.status)
+        assertFalse(result.orders[1].ok)
+        assertEquals("Auftrag 999999 nicht gefunden", result.orders[1].message)
+        assertNull(result.orders[1].date)
     }
 }

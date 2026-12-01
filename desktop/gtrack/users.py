@@ -29,6 +29,13 @@ class UserSettings:
     hidden: bool
     location: str
     paired: bool  # has a personal token (a phone was paired at some point)
+    galaxus: str = ""  # GALAXUS_ACCESS: "" (off), "optional", "always"
+
+
+# Galaxus parcels on the phone (several orders, one tracking number; gtrack/galaxus.py):
+# "always" = the mode is always available (main logistics person), "optional" = the person can switch
+# it on in the app's settings (stand-ins), "" = not shown.
+GALAXUS_ACCESS = ("", "optional", "always")
 
 
 @dataclass(frozen=True)
@@ -95,6 +102,12 @@ class UserDirectory:
         location = str(entry.get("location") or "")
         return location if location in self._config.locations else ""
 
+    def galaxus_access(self, login: str | None) -> str:
+        """"always", "optional" or "" for this person (shared location phones: always "")."""
+        entry = self._config.users.get(login or "") or {}
+        value = str(entry.get("galaxus") or "")
+        return value if value in GALAXUS_ACCESS else ""
+
     def settings_rows(self, extra_logins: Iterable[str] = ()) -> list[UserSettings]:
         logins = set(self._config.users) | {login for login in extra_logins if login}
         rows = []
@@ -104,6 +117,7 @@ class UserDirectory:
                 login=login, custom_name=entry.get("name") or "", default_name=default_name(login),
                 hidden=bool(entry.get("hidden")), location=str(entry.get("location") or ""),
                 paired=bool(entry.get("token")),
+                galaxus=self.galaxus_access(login),
             ))
         # Shown people first, alphabetically; hidden logins at the end.
         return sorted(rows, key=lambda r: (r.hidden, (r.custom_name or r.default_name).casefold()))
@@ -113,7 +127,9 @@ class UserDirectory:
         with self._lock:
             for row in rows:
                 entry = dict(self._config.users.get(row.login) or {})
-                for key, value in (("name", row.custom_name.strip()), ("location", row.location)):
+                galaxus = row.galaxus if row.galaxus in GALAXUS_ACCESS else ""
+                for key, value in (("name", row.custom_name.strip()), ("location", row.location),
+                                   ("galaxus", galaxus)):
                     if value:
                         entry[key] = value
                     else:

@@ -13,6 +13,10 @@ Endpoints (all except the web page need the header X-Auth-Token):
     POST /check                        {"items": [{"orderNumber", "trackingNumber"}]} → still in the ERP?
                                        Each result also carries the number's email status ("mail").
     POST /mail/cancel                  {"orderNumber", "trackingNumber"} → stop a pending email
+    POST /galaxus/check                {"trackingNumber", "orderNumbers": [...]} → each order checked for a
+                                       Galaxus parcel (gtrack/galaxus.py); only people with Galaxus access
+    POST /galaxus/assign               same body; writes the number into all orders (all or nothing)
+    /ping and /orders also say "galaxus": "always", "optional" or "" for the token's person.
     GET  /users                        people and locations for a selection list
     GET  /  and  /pair?user= | ?location=   internal pairing page (no token; company network only)
 """
@@ -28,6 +32,8 @@ from typing import Any, Callable, Protocol
 
 from .carriers import CARRIERS, detect_carrier
 from .config import Config
+from .delr import DelrQueue
+from .galaxus import GalaxusParcels
 from .mail import NO_MAIL, MailInfo, MailQueue
 from .orders import OrderError, OrderService
 from .pairing import computer_name, pairing_uri
@@ -81,7 +87,8 @@ def _error(status: int, message: str) -> Response:
 class Api:
     def __init__(self, config: Config, store: ScanStore, orders: OrderService, users: UserDirectory,
                  events: ApiEvents, default_host: Callable[[], str],
-                 watchdog: AssignmentWatchdog | None = None, mail: MailQueue | None = None) -> None:
+                 watchdog: AssignmentWatchdog | None = None, mail: MailQueue | None = None,
+                 delr: DelrQueue | None = None, galaxus: GalaxusParcels | None = None) -> None:
         self.config = config
         self.store = store
         self.orders = orders
@@ -90,6 +97,8 @@ class Api:
         self.default_host = default_host
         self.watchdog = watchdog
         self.mail = mail
+        self.delr = delr
+        self.galaxus = galaxus
 
     # --- entry point ------------------------------------------------------------------------
 
@@ -114,6 +123,8 @@ class Api:
             ("POST", "/unassign"): lambda: self.change_order(principal, body, assign=False),
             ("POST", "/check"): lambda: self.check(body),
             ("POST", "/mail/cancel"): lambda: self.cancel_mail(body),
+            ("POST", "/galaxus/check"): lambda: self.galaxus_parcel(principal, body, assign=False),
+            ("POST", "/galaxus/assign"): lambda: self.galaxus_parcel(principal, body, assign=True),
         }
         route = routes.get((method, path))
         return route() if route else _error(404, "Unknown endpoint")
@@ -136,6 +147,7 @@ class Api:
             payload.update(user=principal.user, userName=self.users.display_name(principal.user))
         if principal.location:
             payload.update(location=principal.location, locationName=self.users.location_name(principal.location))
+        payload["galaxus"] = self._galaxus_access(principal)
         return Response(200, payload)
 
     def scan(self, body: bytes | None, client: str) -> Response:
@@ -188,7 +200,7 @@ class Api:
                 item["mail"] = self.mail.preview(number, info, service_code)
             listed.append(item)
         payload: dict[str, Any] = {"status": "ok", "dryRun": self.orders.dry_run, "mail": self._mail_state(),
-                                   "orders": listed}
+                                   "galaxus": self._galaxus_access(principal), "orders": listed}
         if location:
             payload.update(location=location, locationName=self.users.location_name(location))
         else:
@@ -242,6 +254,13 @@ class Api:
             label = f"{carrier.name} " if carrier else ""
             self.events.order_changed(f"{prefix}{label}{number} → Auftrag {order_number} {verb} ({actor})")
 
+        if self.delr:
+            if not assign:
+                self.delr.cancel(order_number, number)
+            # Like the emails: with the database in test mode only a local DELR (files only) makes sense.
+            elif result.status in ("ok", "already") or (result.dry_run and self.delr.target == "local"):
+                self.delr.request(order_number, number, actor)
+
         mail = dict(NO_MAIL)
         if self.mail:
             if not assign:
@@ -290,6 +309,50 @@ class Api:
         if mail["status"] == "sent":
             return _error(409, "Die Tracking-Mail wurde bereits gesendet")
         return Response(200, {"status": "ok", "mail": mail})
+
+    def galaxus_parcel(self, principal: Principal, body: bytes | None, assign: bool) -> Response:
+        """Check (as the numbers are typed) or assign a Galaxus parcel: one number, several orders."""
+        if not self.galaxus or not self._galaxus_access(principal):
+            return _error(403, "Galaxus-Pakete sind für diesen Benutzer nicht freigeschaltet")
+        try:
+            payload = _json(body)
+        except InvalidScan as exc:
+            return _error(400, str(exc))
+        number = str(payload.get("trackingNumber") or "")
+        order_numbers = payload.get("orderNumbers")
+        if not TRACKING_NUMBER.match(number) or not isinstance(order_numbers, list):
+            return _error(400, "Ungültige Sendungsnummer oder Auftragsliste")
+        order_numbers = [str(n) for n in order_numbers]
+        if not assign:
+            return Response(200, {"status": "ok", "dryRun": self.orders.dry_run,
+                                  "orders": [o.to_json() for o in self.galaxus.check(order_numbers, number)]})
+
+        actor = self._actor(principal)
+        try:
+            result = self.galaxus.assign(order_numbers, number, actor)
+        except OrderError as exc:
+            return _error(exc.status, str(exc))
+        except Exception:
+            log.exception("Galaxus parcel %s failed", number)
+            return _error(503, "Datenbank nicht erreichbar")
+        if result.status == "invalid":
+            return Response(409, {**result.to_json(), "status": "error", "message": result.message})
+        if self.watchdog:
+            for entry in result.orders:
+                if entry.status == "ok":
+                    self.watchdog.watch(entry.order_number, number, actor)
+        prefix = "[Testmodus] " if result.dry_run else ""
+        self.events.order_changed(f"{prefix}Galaxus-Paket {number} → {len(result.orders)} Aufträge "
+                                  f"({', '.join(o.order_number for o in result.orders)}) zugeordnet ({actor})")
+        return Response(200, result.to_json())
+
+    def _galaxus_access(self, principal: Principal) -> str:
+        """Only people can have it; the PC token (tests, tools) always may."""
+        if principal.location:
+            return ""
+        if not principal.user:
+            return "always"
+        return self.users.galaxus_access(principal.user)
 
     def _mail_state(self) -> dict:
         return self.mail.state() if self.mail else {"enabled": False, "testMode": False}

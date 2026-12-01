@@ -23,13 +23,16 @@ class CarrierInfo:
     name: str
     # o2_spedition values of this carrier start with this (e.g. "Post PRIO", "DPD COMFORT").
     shipping_prefix: str
-    # {number} is replaced by the tracking number. Check both links once by hand before mailing them.
+    # {number} is replaced by the tracking number. Check a link by hand after changing it.
     tracking_url: str
 
 
 CARRIERS: dict[Carrier, CarrierInfo] = {
     Carrier.POST: CarrierInfo("Post", "Post", "https://www.post.ch/swisspost-tracking?formattedParcelCodes={number}"),
-    Carrier.DPD: CarrierInfo("DPD", "DPD", "https://tracking.dpd.de/status/de_CH/parcel/{number}"),
+    # DPD Switzerland's tracking (checked 2026-11-04). tracking.dpd.de is DPD Germany and only shows a
+    # "go to your destination country" page for Swiss parcels.
+    Carrier.DPD: CarrierInfo("DPD", "DPD",
+                             "https://www.dpdgroup.com/ch/mydpd/my-parcels/incoming?parcelNumber={number}"),
 }
 
 # Swiss Post domestic parcels: 18 digits starting with 99 (ours start with 9937, e.g. 993710424210008738).

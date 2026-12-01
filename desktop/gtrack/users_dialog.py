@@ -19,8 +19,9 @@ from PyQt6.QtWidgets import (
 
 from .users import Location, UserSettings
 
-COLUMNS = ["Anzeigen", "Login", "Name", "Standort", "Handy"]
-SHOW, LOGIN, NAME, LOCATION, PAIRED = range(len(COLUMNS))
+COLUMNS = ["Anzeigen", "Login", "Name", "Standort", "Galaxus", "Handy"]
+SHOW, LOGIN, NAME, LOCATION, GALAXUS, PAIRED = range(len(COLUMNS))
+GALAXUS_CHOICES = [("–", ""), ("wählbar", "optional"), ("immer", "always")]
 
 
 class UsersDialog(QDialog):
@@ -39,7 +40,9 @@ class UsersDialog(QDialog):
             "<b>Anzeigen</b>: nur angehakte Logins erscheinen auf der Kopplungsseite. Gemeinsame PCs "
             "wie <i>Frontdesk</i> abwählen.<br><b>Name</b>: leer lassen für den automatischen Namen (grau)."
             "<br><b>Standort</b>: die Person kann in der App nur zu diesem Standort umschalten; "
-            "<i>alle</i> = Bern und Zürich."
+            "<i>alle</i> = Bern und Zürich.<br><b>Galaxus</b>: Galaxus-Pakete (mehrere Aufträge, eine "
+            "Sendungsnummer) in der App. <i>immer</i> = immer da, <i>wählbar</i> = in den App-Einstellungen "
+            "einschaltbar (Stellvertretung)."
         )
         hint.setProperty("role", "muted")
         hint.setWordWrap(True)
@@ -62,6 +65,8 @@ class UsersDialog(QDialog):
         # Size hints of cell widgets don't count for ResizeToContents, so give the dropdown room.
         header.setSectionResizeMode(LOCATION, QHeaderView.ResizeMode.Fixed)
         self.table.setColumnWidth(LOCATION, 130)
+        header.setSectionResizeMode(GALAXUS, QHeaderView.ResizeMode.Fixed)
+        self.table.setColumnWidth(GALAXUS, 110)
         self.table.verticalHeader().setDefaultSectionSize(40)
         for index, row in enumerate(rows):
             self._fill_row(index, row)
@@ -95,6 +100,12 @@ class UsersDialog(QDialog):
         location.setCurrentIndex(max(0, location.findData(row.location)))
         self.table.setCellWidget(index, LOCATION, location)
 
+        galaxus = QComboBox()
+        for label, value in GALAXUS_CHOICES:
+            galaxus.addItem(label, value)
+        galaxus.setCurrentIndex(max(0, galaxus.findData(row.galaxus)))
+        self.table.setCellWidget(index, GALAXUS, galaxus)
+
         paired = QTableWidgetItem("gekoppelt" if row.paired else "–")
         paired.setToolTip("Für diese Person wurde schon ein QR-Code angezeigt.")
         self.table.setItem(index, PAIRED, paired)
@@ -104,6 +115,7 @@ class UsersDialog(QDialog):
         for index, row in enumerate(self._rows):
             name: QLineEdit = self.table.cellWidget(index, NAME)  # type: ignore[assignment]
             location: QComboBox = self.table.cellWidget(index, LOCATION)  # type: ignore[assignment]
+            galaxus: QComboBox = self.table.cellWidget(index, GALAXUS)  # type: ignore[assignment]
             result.append(UserSettings(
                 login=row.login,
                 custom_name=name.text().strip(),
@@ -111,5 +123,6 @@ class UsersDialog(QDialog):
                 hidden=self.table.item(index, SHOW).checkState() != Qt.CheckState.Checked,
                 location=location.currentData() or "",
                 paired=row.paired,
+                galaxus=galaxus.currentData() or "",
             ))
         return result

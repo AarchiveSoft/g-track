@@ -104,6 +104,32 @@ fun SettingsScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
 
+            // Only for people G-Track Desktop gave Galaxus access (known after the first order list).
+            if (settings.galaxusAccess.isNotBlank()) {
+                Section(stringResource(R.string.settings_galaxus))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        stringResource(R.string.settings_galaxus_parcels),
+                        style = MaterialTheme.typography.bodyLarge,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Switch(
+                        checked = settings.galaxusAvailable,
+                        onCheckedChange = viewModel::setGalaxusEnabled,
+                        // "always": set in G-Track Desktop, not switchable here.
+                        enabled = settings.galaxusAccess == "optional",
+                    )
+                }
+                Text(
+                    stringResource(
+                        if (settings.galaxusAccess == "always") R.string.settings_galaxus_always
+                        else R.string.settings_galaxus_optional
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+
             Text(
                 stringResource(R.string.settings_version, BuildConfig.VERSION_NAME),
                 style = MaterialTheme.typography.bodySmall,

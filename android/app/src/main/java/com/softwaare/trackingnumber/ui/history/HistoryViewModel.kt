@@ -64,29 +64,48 @@ class HistoryViewModel(
     private val _cancellingMail = MutableStateFlow<Long?>(null)
     val cancellingMail: StateFlow<Long?> = _cancellingMail.asStateFlow()
 
+    /** True while a pull-to-refresh is running (the spinner at the top of the list). */
+    private val _refreshing = MutableStateFlow(false)
+    val refreshing: StateFlow<Boolean> = _refreshing.asStateFlow()
+
     /** Asks the server whether recent assignments are still in the ERP. Called when History opens. */
     fun checkAssignments() {
+        viewModelScope.launch { check() }
+    }
+
+    /** Pull to refresh: the same check, with the spinner shown until the server has answered. */
+    fun refresh() {
+        if (_refreshing.value) return
+        _refreshing.value = true
         viewModelScope.launch {
-            val current = settings.current()
-            if (!current.isPaired) return@launch
-            val since = System.currentTimeMillis() - CHECK_WINDOW_MS
-            val assigned = scans.observeAll().first()
-                .filter { it.assignedOrder != null && (it.assignedAt ?: 0) >= since }
-                .take(MAX_CHECKED)
-            if (assigned.isEmpty()) {
-                _lost.value = emptySet()
-                return@launch
+            try {
+                check()
+            } finally {
+                _refreshing.value = false
             }
-            val result = orderClient.check(current, assigned.map { it.assignedOrder!! to it.trackingNumber })
-            // Server unreachable: keep the previous state silently, History still works.
-            if (result !is OrderResult.Ok) return@launch
-            val missing = result.value.filter { it.isMissing }.map { it.orderNumber to it.trackingNumber }.toSet()
-            _lost.value = assigned.filter { (it.assignedOrder to it.trackingNumber) in missing }.map { it.id }.toSet()
-            val mailByPair = result.value.associate { (it.orderNumber to it.trackingNumber) to it.mail }
-            _mail.value = assigned.mapNotNull { scan ->
-                mailByPair[scan.assignedOrder to scan.trackingNumber]?.let { scan.id to it }
-            }.toMap()
         }
+    }
+
+    private suspend fun check() {
+        val current = settings.current()
+        if (!current.isPaired) return
+        val since = System.currentTimeMillis() - CHECK_WINDOW_MS
+        val assigned = scans.observeAll().first()
+            .filter { it.assignedOrder != null && (it.assignedAt ?: 0) >= since }
+            .take(MAX_CHECKED)
+        if (assigned.isEmpty()) {
+            _lost.value = emptySet()
+            return
+        }
+        val result = orderClient.check(current, assigned.map { it.assignedOrder!! to it.trackingNumber })
+        // Server unreachable: keep the previous state silently, History still works.
+        if (result !is OrderResult.Ok) return
+        val missing = result.value.filter { it.isMissing }.map { it.orderNumber to it.trackingNumber }.toSet()
+        _lost.value = assigned.filter { (it.assignedOrder to it.trackingNumber) in missing }.map { it.id }.toSet()
+        val mailByPair = result.value.associate { (it.orderNumber to it.trackingNumber) to it.mail }
+        _mail.value = assigned.mapNotNull { scan ->
+            mailByPair[scan.assignedOrder to scan.trackingNumber]?.let { scan.id to it }
+        }.toMap()
     }
 
     /** "Mail stoppen": the customer email of this scan is not sent. */

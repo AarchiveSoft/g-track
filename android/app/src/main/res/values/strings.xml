@@ -118,4 +118,26 @@
     <string name="scan_mail_no_email_title">No email address</string>
     <string name="scan_mail_no_email_message">This customer has no email address in the ERP, so no tracking email will be sent.</string>
     <string name="scan_mail_assign_without">Assign without email</string>
+    <string name="assign_mode_orders">Orders</string>
+    <string name="assign_mode_galaxus">Galaxus parcel</string>
+    <string name="parcel_hint">Type the order numbers from the delivery notes in this parcel. Each one is checked right away.</string>
+    <string name="parcel_order_label">Order number</string>
+    <string name="parcel_add">Add</string>
+    <string name="parcel_checking">Checking…</string>
+    <string name="parcel_order_ok">Galaxus %1$s · %2$s %3$s · %4$d items</string>
+    <string name="parcel_order_already">number already in this order</string>
+    <string name="parcel_remove">Remove</string>
+    <string name="parcel_summary_empty">No orders entered yet</string>
+    <string name="parcel_summary_ready">%1$d orders checked</string>
+    <string name="parcel_summary_errors">%1$d of %2$d orders need correcting</string>
+    <string name="parcel_assign">Assign %1$d orders</string>
+    <string name="parcel_confirm_title">Assign parcel?</string>
+    <string name="parcel_confirm_message">%1$s will be written into %2$d orders: %3$s</string>
+    <string name="parcel_duplicate">%1$s is already in the list</string>
+    <string name="scan_parcel_assigned">%1$s → %2$d Galaxus orders</string>
+    <string name="scan_parcel_assigned_test">Test mode: would be added to %1$d orders</string>
+    <string name="settings_galaxus">Galaxus</string>
+    <string name="settings_galaxus_parcels">Galaxus parcels</string>
+    <string name="settings_galaxus_always">Switched on in G-Track Desktop.</string>
+    <string name="settings_galaxus_optional">On: the order screen offers “Galaxus parcel” to assign one tracking number to several Galaxus orders.</string>
 </resources>

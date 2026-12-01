@@ -17,6 +17,7 @@ import com.softwaare.trackingnumber.orders.MailState
 import com.softwaare.trackingnumber.orders.OrderClient
 import com.softwaare.trackingnumber.orders.OrderResult
 import com.softwaare.trackingnumber.orders.OrderSummary
+import com.softwaare.trackingnumber.orders.ParcelOrder
 import com.softwaare.trackingnumber.scan.Carrier
 import com.softwaare.trackingnumber.scan.PairingInfo
 import com.softwaare.trackingnumber.scan.PairingLink
@@ -25,6 +26,7 @@ import com.softwaare.trackingnumber.scan.TrackingNumberParser
 import com.softwaare.trackingnumber.scan.barcodeFormatName
 import com.softwaare.trackingnumber.settings.SettingsRepository
 import com.softwaare.trackingnumber.ui.UiText
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -51,6 +53,9 @@ enum class MailPrompt {
     NO_EMAIL,
 }
 
+/** One typed order number of a Galaxus parcel; [check] null = the server is still checking it. */
+data class ParcelEntry(val orderNumber: String, val check: ParcelOrder? = null)
+
 data class ScanCandidate(
     val parsed: ParsedTrackingNumber,
     val barcodeFormat: String,
@@ -70,7 +75,19 @@ data class ScanCandidate(
     val mail: MailState = MailState(),
     /** "E-Mail manuell prüfen" is on and the server sends emails: ask before assigning. */
     val askAboutMail: Boolean = false,
+    /** This person may use Galaxus parcels (G-Track Desktop + the switch in Settings). */
+    val galaxusAvailable: Boolean = false,
+    /** Showing the Galaxus parcel entry instead of the order list. */
+    val galaxusMode: Boolean = false,
+    /** Typed order numbers of the parcel, in the order entered. */
+    val parcel: List<ParcelEntry> = emptyList(),
+    /** The last check request failed (server unreachable etc.). */
+    val parcelError: UiText? = null,
 ) {
+    /** Every entered order was checked and is fine: the parcel can be assigned. */
+    val parcelReady: Boolean
+        get() = parcel.isNotEmpty() && parcelError == null && parcel.all { it.check?.ok == true }
+
     /** For the selected order; the screen shows the matching dialog before calling assign(). */
     val mailPrompt: MailPrompt
         get() {
@@ -104,6 +121,9 @@ class ScanViewModel(
     val uiState: StateFlow<ScanUiState> = _uiState.asStateFlow()
 
     private val evaluating = AtomicBoolean(false)
+
+    // The running Galaxus parcel check; a newer list replaces it.
+    private var parcelCheck: Job? = null
 
     // Only touched on the main thread (viewModelScope).
     private var lastHandledNumber: String? = null
@@ -215,6 +235,89 @@ class ScanViewModel(
         }
     }
 
+    // --- Galaxus parcels: one tracking number, several Galaxus orders --------------------------
+
+    fun setGalaxusMode(on: Boolean) = updateCandidate { it.copy(galaxusMode = on, selected = null) }
+
+    /**
+     * Adds a typed order number (only its digits). The whole list is checked again by the server,
+     * which also finds a second delivery address.
+     * @return false if there is nothing to add (empty or already in the list).
+     */
+    fun addParcelOrder(text: String): Boolean {
+        val number = text.filter(Char::isDigit)
+        val candidate = _uiState.value.candidate ?: return false
+        if (number.isEmpty()) return false
+        if (candidate.parcel.any { it.orderNumber == number }) {
+            _uiState.update { it.copy(message = UiText.Res(R.string.parcel_duplicate, number)) }
+            return false
+        }
+        updateCandidate { it.copy(parcel = it.parcel + ParcelEntry(number)) }
+        checkParcel()
+        return true
+    }
+
+    fun removeParcelOrder(orderNumber: String) {
+        updateCandidate { c -> c.copy(parcel = c.parcel.filterNot { it.orderNumber == orderNumber }) }
+        checkParcel()
+    }
+
+    fun checkParcel() {
+        val candidate = _uiState.value.candidate ?: return
+        val number = candidate.parsed.trackingNumber
+        val orders = candidate.parcel.map { it.orderNumber }
+        parcelCheck?.cancel()
+        // Unchecked until the answer arrives, so "Zuordnen" can't use an outdated check.
+        updateCandidate { c -> c.copy(parcel = c.parcel.map { it.copy(check = null) }, parcelError = null) }
+        if (orders.isEmpty()) return
+        parcelCheck = viewModelScope.launch {
+            val result = orderClient.galaxusCheck(settings.current(), number, orders)
+            updateCandidate(number) { c ->
+                // The list changed meanwhile: that change started its own check.
+                if (c.parcel.map { it.orderNumber } != orders) return@updateCandidate c
+                when (result) {
+                    is OrderResult.Ok -> c.copy(parcel = orders.mapIndexed { i, order ->
+                        ParcelEntry(order, result.value.orders.getOrNull(i))
+                    })
+                    is OrderResult.Error -> c.copy(parcelError = result.message)
+                }
+            }
+        }
+    }
+
+    /** Writes the number into every order of the parcel (the server checks everything again). */
+    fun assignParcel() {
+        val candidate = _uiState.value.candidate ?: return
+        if (!candidate.parcelReady || candidate.assigning) return
+        updateCandidate { it.copy(assigning = true) }
+        viewModelScope.launch {
+            val number = candidate.parsed.trackingNumber
+            val orders = candidate.parcel.map { it.orderNumber }
+            when (val result = orderClient.galaxusAssign(settings.current(), number, orders)) {
+                is OrderResult.Ok -> {
+                    // One History row per order, so each can be undone on its own.
+                    result.value.orders.forEachIndexed { i, order ->
+                        val assignment = Assignment(order.orderNumber, order.addressId, "Galaxus ${order.galaxusOrderId}")
+                        val existing = candidate.existingScanId
+                        if (i == 0 && existing != null) scans.setAssignment(existing, assignment)
+                        else scans.add(candidate.parsed, candidate.barcodeFormat, assignment)
+                    }
+                    scheduler.enqueue()
+                    rememberHandled(number)
+                    val count = result.value.orders.size
+                    val message = if (result.value.dryRun) UiText.Res(R.string.scan_parcel_assigned_test, count)
+                    else UiText.Res(R.string.scan_parcel_assigned, number, count)
+                    _uiState.update { it.copy(candidate = null, message = message) }
+                }
+                is OrderResult.Error -> {
+                    updateCandidate { it.copy(assigning = false) }
+                    _uiState.update { it.copy(message = result.message) }
+                    checkParcel()  // show which order is the problem now
+                }
+            }
+        }
+    }
+
     /** Server unreachable or order not in the list: keep the scan and assign it later. */
     fun assignLater() {
         val candidate = _uiState.value.candidate ?: return
@@ -245,6 +348,7 @@ class ScanViewModel(
             val candidate = ScanCandidate(
                 parsed, scan.barcodeFormat, previous = null,
                 orders = OrdersState.Loading, existingScanId = scan.id,
+                galaxusAvailable = settings.current().galaxusAvailable,
             )
             _uiState.update { it.copy(candidate = candidate, showManualEntry = false) }
             loadOrders(scan.trackingNumber)
@@ -269,7 +373,9 @@ class ScanViewModel(
         ) return
 
         val current = settings.current()
-        val candidate = ScanCandidate(parsed, format, scans.latestFor(parsed.trackingNumber))
+        val candidate = ScanCandidate(
+            parsed, format, scans.latestFor(parsed.trackingNumber), galaxusAvailable = current.galaxusAvailable,
+        )
         when {
             // Paired with a personal or location code: always show the list, an order has to be picked.
             current.hasOrderScope -> {
@@ -289,6 +395,13 @@ class ScanViewModel(
         val result = orderClient.recentOrders(
             current, location = location, trackingNumber = trackingNumber, serviceCode = serviceCode,
         )
+        // G-Track Desktop decides who gets Galaxus parcels; remember it for Settings and the next scan.
+        var galaxusAvailable = current.galaxusAvailable
+        if (result is OrderResult.Ok && result.value.galaxus != current.galaxusAccess) {
+            val updated = current.copy(galaxusAccess = result.value.galaxus)
+            settings.save(updated)
+            galaxusAvailable = updated.galaxusAvailable
+        }
         // The user may have dismissed the card, scanned another number or switched the chips while we waited.
         updateCandidate(trackingNumber) { candidate ->
             if (candidate.scopeLocation?.id != location) return@updateCandidate candidate
@@ -298,6 +411,8 @@ class ScanViewModel(
                     availableLocations = result.value.availableLocations.ifEmpty { candidate.availableLocations },
                     mail = result.value.mail,
                     askAboutMail = result.value.mail.enabled && current.mailManualReview,
+                    galaxusAvailable = galaxusAvailable,
+                    galaxusMode = candidate.galaxusMode && galaxusAvailable,
                 )
                 is OrderResult.Error -> candidate.copy(orders = OrdersState.Failed(result.message))
             }

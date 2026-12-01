@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <meta name="supported-color-schemes" content="light">
+  <title>Ihre Bestellung 123456 ist unterwegs</title>
+  <style>
+    /* Email-client enhancements; essential styling is inline below. */
+    @media only screen and (max-width: 620px) {
+      .email-shell { width: 100% !important; }
+      .content-pad { padding-left: 24px !important; padding-right: 24px !important; }
+      .mobile-button { display: block !important; width: 100% !important; box-sizing: border-box !important; }
+    }
+  </style>
+</head>
+<body style="margin:0;padding:0;background-color:#f3f5f6;color:#23313a;font-family:Arial,Helvetica,sans-serif;">
+  <div style="display:none;font-size:1px;line-height:1px;color:#f3f5f6;max-height:0;max-width:0;opacity:0;overflow:hidden;">Ihre Bestellung 123456 ist unterwegs – jetzt Sendung verfolgen.</div>
+  <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="background-color:#f3f5f6;border-collapse:collapse;">
+    <tr><td align="center" style="padding:34px 12px 44px;">
+      <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="600" class="email-shell" style="width:600px;max-width:600px;border-collapse:collapse;background-color:#ffffff;">
+        <!-- Header. Replace logo_url with a public HTTPS PNG, not an SVG. -->
+        <tr><td class="content-pad" style="padding:31px 42px 28px;border-top:6px solid #006b8d;">
+          <img src="https://www.graphicart.ch/shop/images/logos/ga-logo-rgb.png" width="200" alt="GraphicArt AG" style="display:block;width:200px;max-width:100%;height:auto;border:0;outline:none;text-decoration:none;color:#006b8d;font-size:23px;font-weight:bold;">
+        </td></tr>
+        <tr><td class="content-pad" style="padding:5px 42px 0;">
+          <p style="margin:0 0 12px;font-size:11px;line-height:16px;font-weight:bold;letter-spacing:2px;text-transform:uppercase;color:#006b8d;">Versandbestätigung</p>
+          <h1 style="margin:0 0 20px;font-size:29px;line-height:36px;font-weight:bold;letter-spacing:-0.5px;color:#183847;">Ihre Bestellung ist unterwegs.</h1>
+          <p style="margin:0 0 17px;font-size:15px;line-height:24px;color:#344650;">Guten Tag</p>
+          <p style="margin:0 0 26px;font-size:15px;line-height:24px;color:#344650;">Ihre Bestellung <b>123456</b> wird unser Lager heute verlassen. <br>Sie können Ihre Sendungen in Kürze über den folgenden Link verfolgen.</p>
+        </td></tr>
+        <!-- One row per parcel; rendered by Jinja2. -->
+        
+        <tr><td class="content-pad" style="padding:0 42px 14px;">
+          <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="border-collapse:collapse;background-color:#f5f8fa;border:1px solid #e4eaed;">
+            <tr><td style="padding:21px 22px 9px;">
+              <p style="margin:0 0 9px;color:#687780;font-size:11px;line-height:16px;font-weight:bold;letter-spacing:1.2px;text-transform:uppercase;">Schweizer Post</p>
+              <p style="margin:0;color:#183847;font-size:17px;line-height:24px;font-weight:bold;overflow-wrap:anywhere;">99.00.123456.12345678</p>
+            </td></tr>
+            <tr><td style="padding:15px 22px 22px;">
+              <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:separate;">
+                <tr><td bgcolor="#006b8d" align="center" style="background-color:#006b8d;">
+                  <a href="https://www.post.ch/" class="mobile-button" style="display:inline-block;padding:13px 23px;border:1px solid #006b8d;color:#ffffff;background-color:#006b8d;font-size:14px;line-height:20px;font-weight:bold;text-decoration:none;text-align:center;">Sendung verfolgen &rarr;</a>
+                </td></tr>
+              </table>
+            </td></tr>
+          </table>
+        </td></tr>
+        
+        <tr><td class="content-pad" style="padding:0 42px 14px;">
+          <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="border-collapse:collapse;background-color:#f5f8fa;border:1px solid #e4eaed;">
+            <tr><td style="padding:21px 22px 9px;">
+              <p style="margin:0 0 9px;color:#687780;font-size:11px;line-height:16px;font-weight:bold;letter-spacing:1.2px;text-transform:uppercase;">DPD Classic</p>
+              <p style="margin:0;color:#183847;font-size:17px;line-height:24px;font-weight:bold;overflow-wrap:anywhere;">12345678901234</p>
+            </td></tr>
+            <tr><td style="padding:15px 22px 22px;">
+              <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:separate;">
+                <tr><td bgcolor="#006b8d" align="center" style="background-color:#006b8d;">
+                  <a href="https://www.dpd.com/ch/de/" class="mobile-button" style="display:inline-block;padding:13px 23px;border:1px solid #006b8d;color:#ffffff;background-color:#006b8d;font-size:14px;line-height:20px;font-weight:bold;text-decoration:none;text-align:center;">Sendung verfolgen &rarr;</a>
+                </td></tr>
+              </table>
+            </td></tr>
+          </table>
+        </td></tr>
+        
+        <tr><td class="content-pad" style="padding:15px 42px 33px;">
+          <p style="margin:0 0 25px;font-size:14px;line-height:23px;color:#344650;">Bei Fragen antworten Sie einfach auf diese E-Mail.</p>
+          <p style="margin:0;font-size:14px;line-height:23px;color:#344650;">Freundliche Grüsse<br><strong style="color:#183847;">GraphicArt AG</strong></p>
+        </td></tr>
+        <tr><td style="border-top:1px solid #e8edef;background-color:#fafbfc;padding:25px 42px 28px;" class="content-pad">
+          <p style="margin:0 0 8px;font-size:13px;line-height:20px;font-weight:bold;color:#006b8d;">GraphicArt AG</p>
+          <p style="margin:0;font-size:12px;line-height:20px;color:#777e84;">Dies ist eine automatisch erstellte Versandmitteilung.</p>
+          <p style="margin:7px 0 0;font-size:12px;line-height:20px;"><a href="https://www.graphicart.ch" style="color:#006b8d;text-decoration:underline;">www.graphicart.ch</a></p>
+        </td></tr>
+        <tr><td style="height:4px;background-color:#9a9a9c;font-size:0;line-height:0;">&nbsp;</td></tr>
+      </table>
+    </td></tr>
+  </table>
+</body>
+</html>

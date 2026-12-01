@@ -58,6 +58,11 @@ class SettingsViewModel(
         viewModelScope.launch { repository.save(repository.current().copy(mailManualReview = on)) }
     }
 
+    /** Stand-ins ("optional" in G-Track Desktop): show the Galaxus parcel mode or not. */
+    fun setGalaxusEnabled(on: Boolean) {
+        viewModelScope.launch { repository.save(repository.current().copy(galaxusEnabled = on)) }
+    }
+
     fun testConnection() {
         val settings = _saved.value ?: return
         if (_busy.value) return

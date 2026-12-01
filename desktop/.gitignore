@@ -13,3 +13,4 @@ config.json
 
 # Installer builds (installeruild_installer.cmd)
 installer_output/
+/tests/

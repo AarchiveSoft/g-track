@@ -126,6 +126,11 @@ fun ScanScreen(
             onAssignLater = viewModel::assignLater,
             onClose = viewModel::dismiss,
             modifier = modifier,
+            onGalaxusMode = viewModel::setGalaxusMode,
+            onParcelAdd = viewModel::addParcelOrder,
+            onParcelRemove = viewModel::removeParcelOrder,
+            onParcelRetry = viewModel::checkParcel,
+            onParcelAssign = viewModel::assignParcel,
         )
         return
     }
