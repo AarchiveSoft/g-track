@@ -211,17 +211,26 @@ def archived_order(folder: Path, order_id: str) -> GalaxusOrder | None:
 # --- order confirmation -----------------------------------------------------------------------
 
 def build_ordr(order_id: str, now: datetime) -> bytes:
-    """Header-only ORDERRESPONSE: the order is confirmed as ordered. The schema still wants the
-    (empty) item list."""
+    """Header-only ORDERRESPONSE: the order is confirmed as ordered ("Minimum" in Galaxus's ORDR
+    documentation). Without arrival dates the item list must be left out completely – Galaxus's
+    test rejects an empty one, although their XSD requires it (see check_ordr)."""
     ET.register_namespace("", edi.OPENTRANS_NS)
     ET.register_namespace("bmecat", edi.BMECAT_NS)
     root = ET.Element(_O + "ORDERRESPONSE", {"version": "2.1"})
     info = ET.SubElement(ET.SubElement(root, _O + "ORDERRESPONSE_HEADER"), _O + "ORDERRESPONSE_INFO")
     ET.SubElement(info, _O + "ORDER_ID").text = order_id
     ET.SubElement(info, _O + "ORDERRESPONSE_DATE").text = now.strftime("%Y-%m-%dT%H:%M:%S")
-    ET.SubElement(root, _O + "ORDERRESPONSE_ITEM_LIST")
     ET.indent(root)
     return ET.tostring(root, encoding="utf-8", xml_declaration=True)
+
+
+def check_ordr(config: Config, data: bytes) -> list[str]:
+    """Schema check of an ORDR. Galaxus's XSD insists on ORDERRESPONSE_ITEM_LIST, their documentation
+    and their test want it left out: everything else is checked against the XSD."""
+    closing = b"</ORDERRESPONSE>"
+    if b"ORDERRESPONSE_ITEM_LIST" not in data and data.rstrip().endswith(closing):
+        data = data.rstrip()[:-len(closing)] + b"<ORDERRESPONSE_ITEM_LIST/>" + closing
+    return edi.check(config, data)
 
 
 def ordr_file_name(supplier_id: str, order_id: str, now: datetime) -> str:
@@ -520,7 +529,7 @@ class OrderInbox:
         if not reason:
             data = build_ordr(record.order_id, now)
             name = ordr_file_name(supplier, record.order_id, now)
-            errors = self._validate(data)
+            errors = check_ordr(self.config, data)
             if errors:
                 log.warning("ORDR %s invalid:\n  %s", name, "\n  ".join(errors))
                 reason = "invalid"

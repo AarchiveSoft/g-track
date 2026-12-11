@@ -162,7 +162,7 @@ def _country(code: str) -> str:
 
 
 def build_xml(info: InvoInfo, config: Config, generated_at: datetime, order: GalaxusOrder | None = None) -> bytes:
-    """The INVOICE. `order` (the archived ORDP) adds Galaxus's line numbers and product numbers."""
+    """The INVOICE. `order` (the archived ORDP) adds Galaxus's product numbers (BUYER_PID)."""
     ET.register_namespace("", edi.OPENTRANS_NS)
     ET.register_namespace("bmecat", edi.BMECAT_NS)
     o = lambda tag: f"{{{edi.OPENTRANS_NS}}}{tag}"  # noqa: E731
@@ -241,18 +241,15 @@ def build_xml(info: InvoInfo, config: Config, generated_at: datetime, order: Gal
         description = item.description.splitlines()[0].strip()[:150] if item.description.strip() else ""
         if description:
             sub(product, b("DESCRIPTION_SHORT"), description)
-        sub(line, o("QUANTITY"), _number(item.quantity))
-        sub(line, b("ORDER_UNIT"), "C62")
+        sub(line, o("QUANTITY"), _number(item.quantity))  # Galaxus's test: no ORDER_UNIT in INVO
         price = sub(line, o("PRODUCT_PRICE_FIX"))
         sub(price, b("PRICE_AMOUNT"), _number(item.net_price))
         tax = sub(price, o("TAX_DETAILS_FIX"))
         sub(tax, b("TAX"), _number(item.vat_rate / 100))
         sub(tax, o("TAX_AMOUNT"), _money(item.vat_amount))
         sub(line, o("PRICE_LINE_AMOUNT"), _money(item.line_amount))
-        ref = sub(line, o("ORDER_REFERENCE"))
-        sub(ref, o("ORDER_ID"), order_id)
-        if matched and matched.line_id:
-            sub(ref, o("LINE_ITEM_ID"), matched.line_id)
+        # Only the order ID: Galaxus's test ignores (and warns about) their line number here.
+        sub(sub(line, o("ORDER_REFERENCE")), o("ORDER_ID"), order_id)
 
     net = sum((item.line_amount for item in info.items), Decimal(0))
     summary = sub(root, o("INVOICE_SUMMARY"))

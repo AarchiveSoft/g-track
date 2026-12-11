@@ -10,7 +10,7 @@ Run from the desktop folder, with the SFTP login and galaxus_supplier_id in conf
     .venv\\Scripts\\python -m gtrack.pit fetch            pick up the test orders and confirm them (ORDR)
     .venv\\Scripts\\python -m gtrack.pit list             the test orders received so far
     .venv\\Scripts\\python -m gtrack.pit respond 12345    dispatch notice (DELR) + invoice (INVO)
-    .venv\\Scripts\\python -m gtrack.pit respond 12345 --only delr
+    .venv\\Scripts\\python -m gtrack.pit respond 12345 --only delr   (or invo, or ordr: a corrected confirmation)
 
 --dry-run writes the files to galaxus/ only (nothing is fetched, removed or uploaded).
 Galaxus checks every uploaded file and mails the result.
@@ -32,7 +32,7 @@ from .delr import file_name as delr_file_name
 from .invo import InvoInfo, InvoItem
 from .invo import build_xml as build_invo
 from .invo import file_name as invo_file_name
-from .ordp import GalaxusOrder, OrderInbox, SftpInbox, archived_order
+from .ordp import GalaxusOrder, OrderInbox, SftpInbox, archived_order, build_ordr, check_ordr, ordr_file_name
 
 VAT_RATE = Decimal("8.1")
 CENT = Decimal("0.01")
@@ -165,6 +165,9 @@ def respond(config: Config, order_id: str, only: str) -> int:
     supplier = config.galaxus_supplier_id.strip()
     now = datetime.now()
     documents = []
+    if only == "ordr":  # a corrected confirmation; not part of "all" – fetch already sent one
+        documents.append(("ORDR", ordr_file_name(supplier, order.order_id, now),
+                          build_ordr(order.order_id, now), "ordr"))
     if only in ("all", "delr"):
         info = delr_info(order)
         documents.append(("DELR", delr_file_name(supplier, info, now),
@@ -175,7 +178,7 @@ def respond(config: Config, order_id: str, only: str) -> int:
 
     failed = 0
     for kind, name, data, folder in documents:
-        errors = edi.check(config, data)
+        errors = check_ordr(config, data) if kind == "ORDR" else edi.check(config, data)
         edi.archive(edi.galaxus_dir(config) / "pit" / folder, name, data)
         if errors:
             print(f"{kind} {name}: NOT sent, schema errors:\n  " + "\n  ".join(errors))
@@ -202,7 +205,7 @@ def main(argv: list[str] | None = None) -> int:
     commands.add_parser("list", help="show the test orders received so far")
     answer = commands.add_parser("respond", help="send DELR and INVO for a test order")
     answer.add_argument("order_id")
-    answer.add_argument("--only", choices=("all", "delr", "invo"), default="all")
+    answer.add_argument("--only", choices=("all", "delr", "invo", "ordr"), default="all")
     args = parser.parse_args(argv)
 
     config = _config(args.dry_run)
