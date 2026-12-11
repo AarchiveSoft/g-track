@@ -130,4 +130,28 @@
     <string name="settings_galaxus_parcels">Galaxus-Pakete</string>
     <string name="settings_galaxus_always">In G-Track Desktop eingeschaltet.</string>
     <string name="settings_galaxus_optional">Ein: Auf dem Auftragsbildschirm gibt es „Galaxus-Paket“, um eine Sendungsnummer mehreren Galaxus-Aufträgen zuzuordnen.</string>
+    <!-- Kiosk-Modus (Logistik-Handys, kiosk/Kiosk.kt) -->
+    <string name="kiosk_section">Kiosk-Modus</string>
+    <string name="kiosk_explainer">Wartung: Dieses Handy ist entsperrt. Der Kiosk-Modus sperrt es wieder auf G-Track (kein Startbildschirm, keine anderen Apps). Zum späteren Entsperren unten in den Einstellungen 7-mal auf die Version tippen und die PIN eingeben.</string>
+    <string name="kiosk_banner_maintenance">Wartung – Kiosk-Modus ist aus</string>
+    <string name="kiosk_banner_setup">Kiosk-Handy – PIN einrichten</string>
+    <string name="kiosk_lock">Kiosk-Modus einschalten</string>
+    <string name="kiosk_set_up">Einrichten</string>
+    <string name="kiosk_set_pin_and_lock">PIN festlegen und Kiosk-Modus einschalten</string>
+    <string name="kiosk_change_pin">PIN ändern</string>
+    <string name="kiosk_android_settings">Android-Einstellungen öffnen</string>
+    <string name="kiosk_remove">Wieder normales Handy</string>
+    <string name="kiosk_remove_explainer">G-Track verwaltet dieses Handy nicht mehr: kein Kiosk-Modus, und G-Track lässt sich deinstallieren. Den Kiosk-Modus gibt es danach erst nach einem Zurücksetzen auf Werkseinstellungen wieder.</string>
+    <string name="kiosk_remove_confirm">Entfernen</string>
+    <string name="kiosk_unlock_title">Wartung</string>
+    <string name="kiosk_unlock">Entsperren</string>
+    <string name="kiosk_pin">PIN</string>
+    <string name="kiosk_pin_repeat">PIN wiederholen</string>
+    <string name="kiosk_new_pin_title">Admin-PIN</string>
+    <string name="kiosk_new_pin_explainer">%1$d–%2$d Ziffern. Gut aufbewahren: Ohne sie entsperrt nur ein Zurücksetzen auf Werkseinstellungen das Handy.</string>
+    <string name="kiosk_save_pin">Speichern</string>
+    <string name="kiosk_pin_saved">PIN gespeichert</string>
+    <string name="kiosk_pin_wrong">Falsche PIN</string>
+    <string name="kiosk_pin_wait">Zu viele falsche PINs – in %1$d s nochmals versuchen</string>
+    <string name="kiosk_removed">Kiosk-Verwaltung entfernt</string>
 </resources>

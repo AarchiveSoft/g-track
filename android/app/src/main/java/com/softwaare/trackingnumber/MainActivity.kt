@@ -1,6 +1,25 @@
 package com.softwaare.trackingnumber
 
 import android.os.Bundle
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -39,10 +58,41 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        val container = (application as TrackingApp).container
+        val kiosk = container.kiosk
+        val settingsRepository = container.settingsRepository
+        // Kiosk phones: lock (or, in maintenance, unlock) every time G-Track comes to the front.
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                settingsRepository.settings.map { it.kioskEnabled }.distinctUntilChanged().collect { on ->
+                    if (on) kiosk.enter(this@MainActivity) else kiosk.leave(this@MainActivity)
+                }
+            }
+        }
         setContent {
             TrackingTheme {
                 var tab by rememberSaveable { mutableStateOf(Tab.SCAN) }
+                val settings by settingsRepository.settings.collectAsStateWithLifecycle(initialValue = null)
+                val kioskPhone = remember { kiosk.isDeviceOwner }
+                val locked = kioskPhone && settings?.kioskEnabled == true
+                val scope = rememberCoroutineScope()
+                // Locked: Back never leaves G-Track; it returns to the scan tab (screens inside
+                // the scan tab handle Back themselves first).
+                BackHandler(enabled = locked && tab != Tab.SCAN) { tab = Tab.SCAN }
+                BackHandler(enabled = locked && tab == Tab.SCAN) {}
                 Scaffold(
+                    topBar = {
+                        val s = settings
+                        if (kioskPhone && s != null && !s.kioskEnabled) {
+                            MaintenanceBanner(
+                                canLock = s.kioskPinHash.isNotBlank(),
+                                onLock = {
+                                    scope.launch { settingsRepository.save(settingsRepository.current().copy(kioskEnabled = true)) }
+                                },
+                                onSetUp = { tab = Tab.SETTINGS },
+                            )
+                        }
+                    },
                     bottomBar = {
                         NavigationBar {
                             Tab.entries.forEach {
@@ -74,6 +124,29 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             }
+        }
+    }
+}
+
+/** Kiosk phone in maintenance: easy to see, so it isn't handed back unlocked by mistake. */
+@Composable
+private fun MaintenanceBanner(canLock: Boolean, onLock: () -> Unit, onSetUp: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.errorContainer)
+            .statusBarsPadding()
+            .padding(start = 16.dp, end = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            stringResource(if (canLock) R.string.kiosk_banner_maintenance else R.string.kiosk_banner_setup),
+            color = MaterialTheme.colorScheme.onErrorContainer,
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.weight(1f),
+        )
+        TextButton(onClick = if (canLock) onLock else onSetUp) {
+            Text(stringResource(if (canLock) R.string.kiosk_lock else R.string.kiosk_set_up))
         }
     }
 }

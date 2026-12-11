@@ -9,6 +9,7 @@ import com.softwaare.trackingnumber.delivery.DeliveryCoordinator
 import com.softwaare.trackingnumber.delivery.DeliveryScheduler
 import com.softwaare.trackingnumber.delivery.DesktopReceiverChannel
 import com.softwaare.trackingnumber.delivery.SqlAnywhereChannel
+import com.softwaare.trackingnumber.kiosk.Kiosk
 import com.softwaare.trackingnumber.orders.OrderClient
 import com.softwaare.trackingnumber.settings.SettingsRepository
 import okhttp3.OkHttpClient
@@ -43,6 +44,7 @@ class AppContainer(context: Context) {
     val desktopChannel = DesktopReceiverChannel(httpClient)
     val orderClient = OrderClient(httpClient)
     val deliveryScheduler = DeliveryScheduler(context)
+    val kiosk = Kiosk(context)
 
     /** Priority order: first configured channel that succeeds wins. */
     val deliveryCoordinator = DeliveryCoordinator(

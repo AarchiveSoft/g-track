@@ -37,6 +37,10 @@ data class AppSettings(
     val galaxusAccess: String = "",
     /** The person's own switch, only used with "optional" (stand-ins). */
     val galaxusEnabled: Boolean = false,
+    /** Kiosk phones (G-Track is device owner): locked to G-Track. Off = maintenance. */
+    val kioskEnabled: Boolean = false,
+    /** Admin PIN that leaves kiosk mode, as KioskPin.hash; blank = not set up yet. */
+    val kioskPinHash: String = "",
 ) {
     /** Show the Galaxus parcel mode on the order screen. */
     val galaxusAvailable: Boolean
@@ -78,6 +82,8 @@ class SettingsRepository(context: Context) {
         val mailManualReview = booleanPreferencesKey("mail_manual_review")
         val galaxusAccess = stringPreferencesKey("galaxus_access")
         val galaxusEnabled = booleanPreferencesKey("galaxus_enabled")
+        val kioskEnabled = booleanPreferencesKey("kiosk_enabled")
+        val kioskPinHash = stringPreferencesKey("kiosk_pin_hash")
     }
 
     private fun read(p: Preferences): AppSettings {
@@ -97,6 +103,8 @@ class SettingsRepository(context: Context) {
             mailManualReview = p[Keys.mailManualReview] ?: d.mailManualReview,
             galaxusAccess = p[Keys.galaxusAccess] ?: d.galaxusAccess,
             galaxusEnabled = p[Keys.galaxusEnabled] ?: d.galaxusEnabled,
+            kioskEnabled = p[Keys.kioskEnabled] ?: d.kioskEnabled,
+            kioskPinHash = p[Keys.kioskPinHash] ?: d.kioskPinHash,
         )
     }
 
@@ -115,5 +123,7 @@ class SettingsRepository(context: Context) {
         p[Keys.mailManualReview] = s.mailManualReview
         p[Keys.galaxusAccess] = s.galaxusAccess
         p[Keys.galaxusEnabled] = s.galaxusEnabled
+        p[Keys.kioskEnabled] = s.kioskEnabled
+        p[Keys.kioskPinHash] = s.kioskPinHash
     }
 }

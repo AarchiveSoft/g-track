@@ -1,5 +1,7 @@
 package com.softwaare.trackingnumber.ui.settings
 
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,6 +21,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -130,6 +133,20 @@ fun SettingsScreen(
                 )
             }
 
+            // Kiosk phone in maintenance: the admin functions.
+            if (viewModel.isKioskPhone && !settings.kioskEnabled) {
+                Section(stringResource(R.string.kiosk_section))
+                KioskSection(
+                    pinSet = settings.kioskPinHash.isNotBlank(),
+                    onLock = viewModel::lockKiosk,
+                    onSetPin = viewModel::setKioskPin,
+                    onRemove = viewModel::removeKiosk,
+                )
+            }
+
+            // Hidden admin exit on kiosk phones: tap the version 7 times.
+            var versionTaps by remember { mutableIntStateOf(0) }
+            var askPin by remember { mutableStateOf(false) }
             Text(
                 stringResource(R.string.settings_version, BuildConfig.VERSION_NAME),
                 style = MaterialTheme.typography.bodySmall,
@@ -137,12 +154,26 @@ fun SettingsScreen(
                 textAlign = TextAlign.Center,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 24.dp),
+                    .padding(top = 24.dp)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                    ) {
+                        if (viewModel.isKioskPhone && settings.kioskEnabled && ++versionTaps >= UNLOCK_TAPS) {
+                            versionTaps = 0
+                            askPin = true
+                        }
+                    },
             )
+            if (askPin) {
+                UnlockKioskDialog(onDismiss = { askPin = false }, onPin = viewModel::unlockKiosk)
+            }
         }
         SnackbarHost(snackbarHostState, Modifier.align(Alignment.BottomCenter))
     }
 }
+
+private const val UNLOCK_TAPS = 7
 
 @Composable
 private fun Section(title: String) {

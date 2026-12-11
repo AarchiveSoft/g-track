@@ -140,4 +140,28 @@
     <string name="settings_galaxus_parcels">Galaxus parcels</string>
     <string name="settings_galaxus_always">Switched on in G-Track Desktop.</string>
     <string name="settings_galaxus_optional">On: the order screen offers “Galaxus parcel” to assign one tracking number to several Galaxus orders.</string>
+    <!-- Kiosk mode (logistics phones, kiosk/Kiosk.kt) -->
+    <string name="kiosk_section">Kiosk mode</string>
+    <string name="kiosk_explainer">Maintenance: this phone is unlocked. Kiosk mode locks it to G-Track again (no home screen, no other apps). To unlock it later, tap the version at the bottom of Settings 7 times and enter the PIN.</string>
+    <string name="kiosk_banner_maintenance">Maintenance – kiosk mode is off</string>
+    <string name="kiosk_banner_setup">Kiosk phone – set up the PIN</string>
+    <string name="kiosk_lock">Switch kiosk mode on</string>
+    <string name="kiosk_set_up">Set up</string>
+    <string name="kiosk_set_pin_and_lock">Set PIN and switch kiosk mode on</string>
+    <string name="kiosk_change_pin">Change PIN</string>
+    <string name="kiosk_android_settings">Open Android settings</string>
+    <string name="kiosk_remove">Make it a normal phone</string>
+    <string name="kiosk_remove_explainer">G-Track stops managing this phone: no kiosk mode, and G-Track can be uninstalled. Kiosk mode can only be set up again after a factory reset.</string>
+    <string name="kiosk_remove_confirm">Remove</string>
+    <string name="kiosk_unlock_title">Maintenance</string>
+    <string name="kiosk_unlock">Unlock</string>
+    <string name="kiosk_pin">PIN</string>
+    <string name="kiosk_pin_repeat">Repeat PIN</string>
+    <string name="kiosk_new_pin_title">Admin PIN</string>
+    <string name="kiosk_new_pin_explainer">%1$d–%2$d digits. Keep it somewhere safe: without it, only a factory reset unlocks the phone.</string>
+    <string name="kiosk_save_pin">Save</string>
+    <string name="kiosk_pin_saved">PIN saved</string>
+    <string name="kiosk_pin_wrong">Wrong PIN</string>
+    <string name="kiosk_pin_wait">Too many wrong PINs – try again in %1$d s</string>
+    <string name="kiosk_removed">Kiosk management removed</string>
 </resources>

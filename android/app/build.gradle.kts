@@ -14,8 +14,8 @@ android {
         minSdk = 26
         targetSdk = 35
         // Every release needs a higher versionCode, or Android refuses to install it over the old one.
-        versionCode = 3
-        versionName = "1.1.0"
+        versionCode = 4
+        versionName = "1.2.0"
     }
 
     buildTypes {

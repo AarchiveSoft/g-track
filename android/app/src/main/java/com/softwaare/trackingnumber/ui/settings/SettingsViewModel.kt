@@ -9,6 +9,9 @@ import com.softwaare.trackingnumber.R
 import com.softwaare.trackingnumber.TrackingApp
 import com.softwaare.trackingnumber.delivery.DeliveryResult
 import com.softwaare.trackingnumber.delivery.DesktopReceiverChannel
+import com.softwaare.trackingnumber.kiosk.Kiosk
+import com.softwaare.trackingnumber.kiosk.KioskPin
+import com.softwaare.trackingnumber.kiosk.PinAttempts
 import com.softwaare.trackingnumber.settings.AppSettings
 import com.softwaare.trackingnumber.settings.SettingsRepository
 import com.softwaare.trackingnumber.ui.UiText
@@ -26,7 +29,13 @@ import kotlinx.coroutines.launch
 class SettingsViewModel(
     private val repository: SettingsRepository,
     private val desktopChannel: DesktopReceiverChannel,
+    private val kiosk: Kiosk,
 ) : ViewModel() {
+
+    /** G-Track is device owner: the kiosk functions apply. */
+    val isKioskPhone: Boolean get() = kiosk.isDeviceOwner
+
+    private val pinAttempts = PinAttempts()
 
     /** Current settings; null until loaded. Updates by itself after pairing. */
     private val _saved = MutableStateFlow<AppSettings?>(null)
@@ -77,6 +86,46 @@ class SettingsViewModel(
         }
     }
 
+    /** Hidden admin exit: right PIN = maintenance (phone unlocked until kiosk is switched on again). */
+    fun unlockKiosk(pin: String): Boolean {
+        val wait = pinAttempts.waitMillis()
+        if (wait > 0) {
+            _status.value = UiText.Res(R.string.kiosk_pin_wait, (wait + 999) / 1000)
+            return false
+        }
+        val stored = _saved.value?.kioskPinHash.orEmpty()
+        if (!KioskPin.matches(pin, stored)) {
+            pinAttempts.failed()
+            _status.value = UiText.Res(R.string.kiosk_pin_wrong)
+            return false
+        }
+        pinAttempts.succeeded()
+        viewModelScope.launch { repository.save(repository.current().copy(kioskEnabled = false)) }
+        return true
+    }
+
+    fun lockKiosk() {
+        viewModelScope.launch { repository.save(repository.current().copy(kioskEnabled = true)) }
+    }
+
+    /** New or changed admin PIN; `lock` also switches kiosk mode on (first setup). */
+    fun setKioskPin(pin: String, lock: Boolean) {
+        viewModelScope.launch {
+            val current = repository.current()
+            repository.save(current.copy(kioskPinHash = KioskPin.hash(pin), kioskEnabled = lock || current.kioskEnabled))
+            _status.value = UiText.Res(R.string.kiosk_pin_saved)
+        }
+    }
+
+    /** Make it a normal phone again (for handing it on); only a factory reset brings kiosk back. */
+    fun removeKiosk() {
+        viewModelScope.launch {
+            kiosk.removeDeviceOwner()
+            repository.save(repository.current().copy(kioskEnabled = false, kioskPinHash = ""))
+            _status.value = UiText.Res(R.string.kiosk_removed)
+        }
+    }
+
     fun statusShown() {
         _status.value = null
     }
@@ -87,7 +136,7 @@ class SettingsViewModel(
         val Factory = viewModelFactory {
             initializer {
                 val c = (this[APPLICATION_KEY] as TrackingApp).container
-                SettingsViewModel(c.settingsRepository, c.desktopChannel)
+                SettingsViewModel(c.settingsRepository, c.desktopChannel, c.kiosk)
             }
         }
     }
