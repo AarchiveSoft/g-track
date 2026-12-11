@@ -15,7 +15,7 @@ from PyQt6.QtWidgets import QApplication, QMenu, QSystemTrayIcon
 
 from resource_utils import resource_path
 
-from .config import Config, new_token, save_config
+from .config import Config, config_file, new_token, save_config
 from .delr import describe as delr_mode
 from .mail import describe as mail_mode
 from .invo import describe as invo_mode
@@ -108,6 +108,7 @@ class GTrackApp(QObject):
         w.copy_requested.connect(copy_to_clipboard)
         w.open_csv_requested.connect(self._open_csv)
         w.open_folder_requested.connect(self._open_folder)
+        w.open_config_folder_requested.connect(self._open_config_folder)
         w.port_change_requested.connect(self._change_port)
         w.csv_path_change_requested.connect(self._change_csv_path)
         w.new_token_requested.connect(self._regenerate_token)
@@ -208,6 +209,13 @@ class GTrackApp(QObject):
 
     def _open_folder(self) -> None:
         path = self.store.path
+        if path.exists():
+            subprocess.Popen(["explorer", "/select,", str(path)])
+        else:
+            os.startfile(path.parent)  # type: ignore[attr-defined]
+
+    def _open_config_folder(self) -> None:
+        path = config_file()
         if path.exists():
             subprocess.Popen(["explorer", "/select,", str(path)])
         else:

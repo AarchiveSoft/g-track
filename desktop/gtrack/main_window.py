@@ -80,6 +80,7 @@ class MainWindow(QMainWindow):
     copy_requested = pyqtSignal(str)
     open_csv_requested = pyqtSignal()
     open_folder_requested = pyqtSignal()
+    open_config_folder_requested = pyqtSignal()
     port_change_requested = pyqtSignal(int)
     csv_path_change_requested = pyqtSignal(str)
     new_token_requested = pyqtSignal()
@@ -271,6 +272,12 @@ class MainWindow(QMainWindow):
         manage_users = _secondary("Benutzer verwalten …")
         manage_users.clicked.connect(self.manage_users_requested)
         actions.addWidget(manage_users)
+        config_folder = _secondary("Konfigurationsordner")
+        config_folder.setToolTip("Öffnet den Ordner mit config.json, Log und Galaxus-Dateien.\n"
+                                 "Änderungen an config.json gelten erst nach einem Neustart von G-Track;\n"
+                                 "G-Track vorher beenden, sonst kann es die Datei überschreiben.")
+        config_folder.clicked.connect(self.open_config_folder_requested)
+        actions.addWidget(config_folder)
         actions.addStretch()
         new_token = QPushButton("Neues Token erzeugen")
         new_token.setObjectName("DangerButton")

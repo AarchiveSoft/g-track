@@ -54,7 +54,7 @@ Two more behaviours make repeats and undo safe:
 
 `config.json` is created on first start. The installed version keeps it in `%ProgramData%\G-Track\` (only SYSTEM and
 administrators can read it, because it holds the database login); a source run uses `%LOCALAPPDATA%\G-Track\`.
-The log `gtrack.log` and, by default, `TrackingNumbers.csv` are in the same folder. Fields not set in the window:
+The log `gtrack.log` and, by default, `TrackingNumbers.csv` are in the same folder. **Konfigurationsordner** in the window's settings opens that folder. Fields not set in the window:
 
 ```json
 {
