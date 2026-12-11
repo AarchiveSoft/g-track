@@ -10,6 +10,7 @@ from datetime import date, datetime, timedelta
 from decimal import Decimal
 
 from .delr import DelrAddress, DelrInfo, DelrItem
+from .invo import InvoInfo, InvoItem
 from .mail import MailInfo
 from .orders import Order, OrderLocked
 
@@ -124,10 +125,11 @@ ORDER BY ap.p1_adress_id
 # Galaxus DELR (gtrack/delr.py). Checked on the real data (2026-12-01): Galaxus orders keep the Galaxus
 # order ID in o1_referenz (9 digits, "SVC..." for service cases); the delivery address is split as
 # _2 name, _3 addition, _4 street (sometimes o2_lieferadresse_6 instead), _5 ZIP, o3_lieferadresse_7 city.
+# The warehouse's department ("Receiving Wohlen", printed under the name) is in o3_lieferadresse_branche.
 DELR_HEADER_SQL = """
 SELECT FIRST ap.p1_adress_id, ds.o1_referenz, ds.o3_versand_tracking_nr,
        ds.o2_lieferadresse_2, ds.o2_lieferadresse_3, ds.o2_lieferadresse_4, ds.o2_lieferadresse_6,
-       ds.o2_lieferadresse_5, ds.o3_lieferadresse_7, li.la1_alpha_2
+       ds.o2_lieferadresse_5, ds.o3_lieferadresse_7, li.la1_alpha_2, ds.o3_lieferadresse_branche
 FROM do_stamm ds
 JOIN art_proto ap      ON ap.p1_ordernummer = ds.o1_ordernummer
 LEFT JOIN land_iso li  ON li.la1_id = ds.o3_lieferadresse_land_id
@@ -144,6 +146,46 @@ WHERE ap.p1_ordernummer = ?
   AND COALESCE(ap.p2_versandkostenartikel, 'n') <> 'j'
   AND ap.p1_menge > 0
 ORDER BY ap.p1_art_proto_id
+"""
+
+# Galaxus invoices: by invoice address (d1o1_adress_id = the Galaxus customer), one per order.
+INVO_LIST_SQL = """
+SELECT ds.o1_ordernummer, ds.d1o1_rechnungsnummer
+FROM do_stamm ds
+WHERE ds.d1o1_rechnungsnummer IS NOT NULL AND ds.o1_status = 'f'
+  AND ds.d1_rechnungsdatum >= ? AND ds.d1o1_adress_id IN ({ids})
+ORDER BY ds.d1o1_rechnungsnummer
+"""
+
+INVO_HEADER_SQL = """
+SELECT ds.d1o1_rechnungsnummer, ds.d1_rechnungsdatum, ds.d1o1_adress_id, ds.o1_referenz,
+       ds.d1o1_lieferdatum_von, ds.d1o1_lieferdatum_bis, ds.d1o1_betrag, ds.d1o1_mwstbetrag, ds.d1o1_waehrung,
+       ds.d1o1_referenz_identifikation,
+       ds.o2_lieferadresse_2, ds.o2_lieferadresse_3, ds.o2_lieferadresse_4, ds.o2_lieferadresse_6,
+       ds.o2_lieferadresse_5, ds.o3_lieferadresse_7, li.la1_alpha_2, ds.o3_lieferadresse_branche
+FROM do_stamm ds
+LEFT JOIN land_iso li ON li.la1_id = ds.o3_lieferadresse_land_id
+WHERE ds.o1_ordernummer = ? AND ds.o1_status = 'f' AND ds.d1o1_rechnungsnummer IS NOT NULL
+"""
+
+# Every line with an amount or a quantity (pure text lines have neither); the VAT rate is the one of
+# the line's VAT code valid on the invoice date (mwst_detail keeps the history of each code).
+INVO_ITEMS_SQL = """
+SELECT ap.p1_artikelnummer, r.r2_ean_nummer, ap.p1_bezeichnung, ap.p1_menge, ap.p1_preis, ap.p1_positionsrabatt,
+       ap.p1_betrag, ap.p1_mwst_betrag, ap.p2_versandkostenartikel,
+       (SELECT FIRST md.m1_satz FROM mwst_detail md
+        WHERE md.mwstcode = ap.p1_pos_mwstcode AND md.m1_gueltig_ab <= ?
+        ORDER BY md.m1_gueltig_ab DESC)
+FROM art_proto ap
+LEFT JOIN artikel r ON r.r1_artikel_id = ap.p1_artikel_id
+WHERE ap.p1_ordernummer = ? AND (ap.p1_menge <> 0 OR ap.p1_betrag <> 0)
+ORDER BY ap.p1_art_proto_id
+"""
+
+ADDRESS_SQL = """
+SELECT a.a1_name, a.a1_vorname, a.a1_strasse, a.a1_plz, a.a1_ort, a.a1_land_iso
+FROM adresse a
+WHERE a.a1_adressnummer = ?
 """
 
 TRACKING_WIDTH_SQL = """
@@ -313,10 +355,69 @@ class SqlAnywhereOrderRepository:
             customer_id=_text(row[0]),
             reference=_text(row[1]),
             tracking="" if row[2] is None else str(row[2]),
-            address=DelrAddress(name=_text(row[3]), name2=_text(row[4]), street=street, zip_code=_text(row[7]),
+            address=DelrAddress(name=_text(row[3]), name2=_text(row[4]) or _text(row[10]), street=street, zip_code=_text(row[7]),
                                 city=_text(row[8]), country_code=_text(row[9]).upper() or "CH"),
             items=tuple(DelrItem(_text(i[0]), _text(i[1]), Decimal(str(i[2]))) for i in items),
         )
+
+    def galaxus_invoices(self, since: date, customer_ids: list[str]) -> list[tuple[str, str]]:
+        ids = [int(c) for c in customer_ids if str(c).strip().isdigit()]
+        if not ids:
+            return []
+        connection = self._connect()
+        try:
+            rows = connection.execute(INVO_LIST_SQL.format(ids=", ".join("?" * len(ids))),
+                                      datetime.combine(since, datetime.min.time()), *ids).fetchall()
+        finally:
+            connection.close()
+        return [(_text(r[0]), _text(r[1])) for r in rows]
+
+    def invo_info(self, order_number: str) -> InvoInfo | None:
+        connection = self._connect()
+        try:
+            row = connection.execute(INVO_HEADER_SQL, order_number).fetchone()
+            if row is None:
+                return None
+            items = connection.execute(INVO_ITEMS_SQL, row[1], order_number).fetchall()
+        finally:
+            connection.close()
+        money = lambda value: Decimal(str(value)) if value is not None else Decimal(0)  # noqa: E731
+        return InvoInfo(
+            invoice_number=_text(row[0]),
+            invoice_date=row[1],
+            order_number=order_number,
+            customer_id=_text(row[2]),
+            reference=_text(row[3]),
+            delivery_from=row[4],
+            delivery_to=row[5],
+            total=money(row[6]),
+            vat_total=money(row[7]),
+            currency=_text(row[8]).upper() or "CHF",
+            qr_reference=_text(row[9]),
+            address=DelrAddress(name=_text(row[10]), name2=_text(row[11]) or _text(row[17]),
+                                street=_text(row[12]) or _text(row[13]), zip_code=_text(row[14]),
+                                city=_text(row[15]), country_code=_text(row[16]).upper() or "CH"),
+            items=tuple(InvoItem(supplier_pid=_text(i[0]), ean=_text(i[1]), description=_text(i[2]),
+                                 quantity=money(i[3]), price=money(i[4]), discount=money(i[5]),
+                                 line_amount=money(i[6]), vat_amount=money(i[7]),
+                                 shipping=_text(i[8]).lower() == "j",
+                                 vat_rate=None if i[9] is None else Decimal(str(i[9])))
+                        for i in items),
+        )
+
+    def address(self, address_number: str) -> DelrAddress | None:
+        if not str(address_number).strip().isdigit():
+            return None
+        connection = self._connect()
+        try:
+            row = connection.execute(ADDRESS_SQL, int(address_number)).fetchone()
+        finally:
+            connection.close()
+        if row is None:
+            return None
+        name = " ".join(p for p in (_text(row[1]), _text(row[0])) if p)
+        return DelrAddress(name=name, name2="", street=_text(row[2]), zip_code=_text(row[3]), city=_text(row[4]),
+                           country_code=_text(row[5]).upper() or "CH")
 
     def update_statement(self) -> str:
         return UPDATE_TRACKING_SQL
@@ -400,6 +501,15 @@ class DemoOrderRepository:
                         address=DelrAddress(f"{order.first_name} {order.last_name}", "", "Musterstrasse 1",
                                             order.zip_code, "Musterstadt", "CH"),
                         items=(DelrItem("DEMO-1", "7612345678900", Decimal(1)),))
+
+    def galaxus_invoices(self, since: date, customer_ids: list[str]) -> list[tuple[str, str]]:
+        return []  # the demo has no invoices
+
+    def invo_info(self, order_number: str) -> InvoInfo | None:
+        return None
+
+    def address(self, address_number: str) -> DelrAddress | None:
+        return None
 
     def update_statement(self) -> str:
         return UPDATE_TRACKING_SQL

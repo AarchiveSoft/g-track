@@ -1,3 +1,3 @@
 """G-Track desktop receiver: takes tracking numbers from the G-Track Android app."""
 
-__version__ = "1.1.0"
+__version__ = "1.2.0"

@@ -101,7 +101,7 @@
     <string name="scope_location">Orders from %1$s</string>
     <string name="settings_mail">Tracking emails</string>
     <string name="settings_mail_manual_review">Review emails manually</string>
-    <string name="settings_mail_manual_review_explainer">On: you are asked before every tracking email to the customer. Off: tracking emails are sent automatically at 17:00 (after 17:00, five minutes after assigning). Until then they can be stopped in History.</string>
+    <string name="settings_mail_manual_review_explainer">On: you are asked before every tracking email to the customer. Off: tracking emails are sent automatically at 18:00 (numbers assigned after 18:00: the next day at 18:00). Until then they can be stopped in History.</string>
     <string name="scan_mail_question_title">Send tracking link?</string>
     <string name="scan_mail_question_message">Should the customer get an email with the tracking link?</string>
     <string name="scan_mail_send">Send</string>

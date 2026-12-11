@@ -15,19 +15,15 @@ Everything is decided again at sending, from fresh ERP data:
 - Every item needs a GTIN (artikel.r2_ean_nummer) and a whole quantity; otherwise held.
 Held and failed notifications are reported in the window (on_event) so they can be entered by hand.
 
-delr_target: "local" only writes the XML files (to check them), "test" uploads to Galaxus's test
-folder (PIT), "live" to the live folder. Every generated file is kept in the archive folder, and the
-queue (delr_queue.json next to config.json) remembers sent orders for DELR_KEEP_DAYS.
+galaxus_target: "local" only writes the XML files (to check them), "test" uploads to Galaxus's test
+folder (PIT), "live" to the live folder (gtrack/edi.py). Every generated file is kept in the archive
+folder, and the queue (delr_queue.json next to config.json) remembers sent orders for DELR_KEEP_DAYS.
 """
 
 from __future__ import annotations
 
-import base64
-import hashlib
 import json
 import logging
-import posixpath
-import re
 import threading
 import xml.etree.ElementTree as ET
 from dataclasses import asdict, dataclass, field
@@ -36,6 +32,7 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Callable, Protocol
 
+from . import edi
 from .carriers import Carrier, detect_carrier
 from .config import Config
 from .orders import extract_numbers
@@ -49,8 +46,8 @@ MAX_ATTEMPTS = 36
 # Sent records are kept this long: they stop a second DELR for the same order (= same ID).
 DELR_KEEP_DAYS = 400
 
-OPENTRANS_NS = "http://www.opentrans.org/XMLSchema/2.1"
-BMECAT_NS = "http://www.bmecat.org/bmecat/2005"
+OPENTRANS_NS = edi.OPENTRANS_NS
+BMECAT_NS = edi.BMECAT_NS
 
 # G-Track carrier → Galaxus SHIPMENT_CARRIER (fixed list in the DELR spec). Anything else is held:
 # a new carrier has to be agreed with the Galaxus Integration Manager first.
@@ -58,8 +55,6 @@ CARRIER_CODES: dict[Carrier, str] = {
     Carrier.POST: "swisspost",
     Carrier.DPD: "dpd",
 }
-
-TARGETS = ("local", "test", "live")
 
 # Reasons a DELR is held instead of sent (shown in the window, in German, with the order number).
 HELD_TEXT = {
@@ -105,11 +100,6 @@ class DelrInfo:
 
 class DelrRepository(Protocol):
     def delr_info(self, order_number: str) -> DelrInfo | None: ...
-
-
-class Uploader(Protocol):
-    def upload(self, remote_dir: str, file_name: str, data: bytes) -> None:
-        """Puts the file there completely or raises."""
 
 
 # --- rules ------------------------------------------------------------------------------------
@@ -211,65 +201,6 @@ def file_name(supplier_id: str, info: DelrInfo, now: datetime) -> str:
     return f"GDELR_{supplier_id}_{galaxus_order_id(info.reference)}_{info.order_number}_{now:%Y%m%d%H%M%S}.xml"
 
 
-def validate(data: bytes, xsd_path: str) -> list[str]:
-    """Schema errors against opentrans_2_1_DG_Subset.xsd; [] if valid."""
-    from lxml import etree  # only needed when a schema is configured
-
-    schema = etree.XMLSchema(etree.parse(xsd_path))
-    document = etree.fromstring(data)
-    if schema.validate(document):
-        return []
-    return [f"line {e.line}: {e.message}" for e in schema.error_log]
-
-
-# --- transport --------------------------------------------------------------------------------
-
-class HostKeyMismatch(Exception):
-    pass
-
-
-class SftpUploader:
-    """Upload under a temporary name, check the size, then rename (Galaxus: never leave half files)."""
-
-    def __init__(self, config: Config) -> None:
-        self.config = config
-
-    def upload(self, remote_dir: str, file_name: str, data: bytes) -> None:
-        import paramiko  # only needed when uploading
-
-        c = self.config
-        transport = paramiko.Transport((c.sftp_host, c.sftp_port))
-        try:
-            transport.start_client(timeout=30)
-            self._check_host_key(transport.get_remote_server_key())
-            transport.auth_password(c.sftp_user, c.sftp_password)
-            sftp = paramiko.SFTPClient.from_transport(transport)
-            final = posixpath.join(remote_dir, file_name)
-            temporary = final + ".part"
-            with sftp.open(temporary, "wb") as remote:
-                remote.write(data)
-            size = sftp.stat(temporary).st_size
-            if size != len(data):
-                sftp.remove(temporary)
-                raise OSError(f"upload incomplete: {size} of {len(data)} bytes")
-            try:
-                sftp.posix_rename(temporary, final)
-            except OSError:  # server without the OpenSSH extension
-                sftp.rename(temporary, final)
-            sftp.close()
-        finally:
-            transport.close()
-
-    def _check_host_key(self, key) -> None:
-        fingerprint = "SHA256:" + base64.b64encode(hashlib.sha256(key.asbytes()).digest()).decode().rstrip("=")
-        expected = self.config.sftp_host_key_sha256.strip()
-        if not expected:
-            raise HostKeyMismatch(f"sftp_host_key_sha256 is not set; the server's key is {fingerprint}. "
-                                  "Check it and put it into config.json.")
-        if fingerprint != expected:
-            raise HostKeyMismatch(f"SFTP host key changed: got {fingerprint}, expected {expected}")
-
-
 # --- queue ------------------------------------------------------------------------------------
 
 @dataclass
@@ -293,7 +224,7 @@ class DelrRecord:
 class DelrQueue:
     """Thread-safe. `tick()` sends what is due; `start()` runs it in a background thread."""
 
-    def __init__(self, config: Config, repository: DelrRepository, uploader: Uploader, path: Path,
+    def __init__(self, config: Config, repository: DelrRepository, uploader: edi.Uploader, path: Path,
                  archive_dir: Path, on_event: Callable[[str], None] = lambda text: None,
                  clock: Callable[[], datetime] = datetime.now) -> None:
         self.config = config
@@ -315,7 +246,7 @@ class DelrQueue:
 
     @property
     def target(self) -> str:
-        return self.config.delr_target if self.config.delr_target in TARGETS else "local"
+        return edi.target(self.config)
 
     # --- requests from the API ---------------------------------------------------------------
 
@@ -408,26 +339,26 @@ class DelrQueue:
 
         record = records[0]
         reason = "already_sent" if already else held_reason(info, record.tracking_number)
-        if not reason and not self.config.delr_supplier_id.strip():
+        if not reason and not self.config.galaxus_supplier_id.strip():
             reason = "no_supplier_id"
         data = b""
         name = ""
         if not reason:
             data = build_xml(info, record.tracking_number, dispatched_at=datetime.fromisoformat(record.created_at),
                              generated_at=now)
-            name = file_name(self.config.delr_supplier_id.strip(), info, now)
+            name = file_name(self.config.galaxus_supplier_id.strip(), info, now)
             errors = self._validate(data)
             if errors:
                 log.warning("DELR %s invalid:\n  %s", name, "\n  ".join(errors))
                 reason = "invalid"
-            self._archive(name, data)
+            edi.archive(self._archive_dir, name, data)
         if reason:
             self._hold(records, reason)
             return
 
         target = self.target
         if target != "local":
-            remote_dir = self.config.delr_test_dir if target == "test" else self.config.delr_live_dir
+            remote_dir = edi.out_dir(self.config)
             try:
                 self._uploader.upload(remote_dir, name, data)
             except Exception as exc:
@@ -482,22 +413,7 @@ class DelrQueue:
         return info.customer_id in {str(c).strip() for c in self.config.galaxus_customer_ids}
 
     def _validate(self, data: bytes) -> list[str]:
-        xsd = self.config.delr_xsd_path.strip()
-        if not xsd:
-            if self.target != "local":
-                return ["delr_xsd_path is not set: Galaxus files are only sent after a schema check"]
-            return []
-        try:
-            return validate(data, xsd)
-        except Exception as exc:
-            return [f"schema check failed: {exc}"]
-
-    def _archive(self, name: str, data: bytes) -> None:
-        try:
-            self._archive_dir.mkdir(parents=True, exist_ok=True)
-            (self._archive_dir / name).write_bytes(data)
-        except OSError as exc:
-            log.warning("Could not archive %s: %s", name, exc)
+        return edi.check(self.config, data)
 
     def _set(self, record: DelrRecord, status: str, reason: str) -> None:
         """Caller holds the lock."""
@@ -556,4 +472,4 @@ def describe(config: Config) -> str:
     if not config.delr_enabled:
         return "Galaxus-DELR: aus"
     return {"local": "Galaxus-DELR: nur lokal", "test": "Galaxus-DELR: Test (PIT)",
-            "live": "Galaxus-DELR: live"}.get(config.delr_target, "Galaxus-DELR: nur lokal")
+            "live": "Galaxus-DELR: live"}[edi.target(config)]

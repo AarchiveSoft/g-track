@@ -63,10 +63,9 @@ class Config:
     mail_from: str = ""
     # Where customer replies go (the sender is usually a noreply address).
     mail_reply_to: str = ""
-    # Emails collected during the day go out at this time; later ones mail_delay_minutes after the
-    # assignment. Until then they can be cancelled on the phone.
-    mail_send_time: str = "17:00"
-    mail_delay_minutes: int = 5
+    # Emails go out once a day at this time (after work, so there is time to stop one in the app);
+    # numbers assigned later go out at this time the next day.
+    mail_send_time: str = "18:00"
     # DPD service codes (3 digits in the label barcode) that count as DPD Classic, for orders whose
     # shipping method says neither "DPD CLASSIC" nor "DPD COMFORT". Empty = no email in that case.
     dpd_classic_service_codes: list[str] = field(default_factory=list)
@@ -79,30 +78,61 @@ class Config:
     # Name sent in the SMTP greeting (EHLO), e.g. the mail domain; blank = this PC's name.
     smtp_local_hostname: str = ""
 
-    # Galaxus dispatch notifications (gtrack/delr.py). Off until set up.
-    delr_enabled: bool = False
-    # "local" = only write the XML files, "test" = upload to Galaxus's test folder (PIT), "live".
-    delr_target: str = "local"
+    # --- Galaxus EDI (gtrack/edi.py, delr.py, ordp.py) --------------------------------------------
+    # "local" = files are only written (and read from the local inbox), "test" = Galaxus's test
+    # folders (PIT), "live" = the live folders. Applies to every Galaxus document.
+    galaxus_target: str = "local"
+    # Our supplier number at Galaxus (goes into every file name).
+    galaxus_supplier_id: str = ""
     # Customer addresses (art_proto.p1_adress_id) of Digitec Galaxus AG: their orders get a DELR and
     # can be put into Galaxus parcels.
     # 26864 = customer no. 35902 (Zürich head office, delivery to the warehouses), 36747 = no. 45549 (Dintikon).
     galaxus_customer_ids: list[str] = field(default_factory=lambda: ["26864", "36747"])
-    # Our supplier number at Galaxus (goes into the file names).
-    delr_supplier_id: str = ""
-    # Sent this long after the assignment, so an undo can still stop it (Galaxus: within 24 h).
+    # Blank = the bundled Galaxus schema (assets/galaxus-xsd); set only to use a newer version.
+    galaxus_xsd_path: str = ""
+    # Blank = "galaxus" folder next to config.json: every sent and received file is kept there
+    # (delr/, ordr/, ordp/), and in "local" mode orders are read from its inbox/ folder.
+    galaxus_dir: str = ""
+
+    # Dispatch notifications (DELR), queued when a tracking number is assigned. Off until set up.
+    delr_enabled: bool = False
+    # Sent this long after the assignment, so an undo can still stop it.
     delr_delay_minutes: int = 60
-    # opentrans_2_1_DG_Subset.xsd from the Galaxus help center; required for "test" and "live".
-    delr_xsd_path: str = ""
-    # Blank = "delr" folder next to config.json. Every generated file is kept there.
-    delr_archive_dir: str = ""
+
+    # Incoming orders (ORDP): picked up, archived and announced; each one is confirmed (ORDR) at once.
+    ordp_enabled: bool = False
+    ordp_poll_minutes: int = 5
+    # New orders are announced in the window, and by email to these addresses ("a@x.ch, b@x.ch").
+    ordp_notify_email: str = ""
+
+    # Invoices (INVO): every A3 invoice of a Galaxus order is sent invo_delay_minutes after it
+    # appears (corrections in A3 until then are picked up). Off until set up.
+    invo_enabled: bool = False
+    invo_delay_minutes: int = 60
+    invo_poll_minutes: int = 15
+    # Only invoices dated from this day on ("2027-01-01"); blank = from the day INVO was switched on,
+    # so older invoices (already sent on paper) never go out again.
+    invo_start_date: str = ""
+    # Us as invoice issuer: our own address in A3 (adresse.a1_adressnummer), read when sending.
+    galaxus_issuer_address_number: str = "11960"
+    # Galaxus needs our VAT number on every invoice (not stored in A3).
+    galaxus_vat_id: str = "CHE-103.529.160 MWST"
+    # Goes with the QR reference of each invoice, so Galaxus can pay it like the QR bill.
+    galaxus_qr_iban: str = "CH36 3002 4016 1290 1020 4"
+
     sftp_host: str = "ftp.digitecgalaxus.ch"
     sftp_port: int = 22
     sftp_user: str = ""
     sftp_password: str = ""
-    # The server's key, e.g. "SHA256:abc..."; uploads are refused until it is set (the log shows it).
-    sftp_host_key_sha256: str = ""
-    delr_test_dir: str = "/OrderData/Test/partner2dg/"
-    delr_live_dir: str = "/OrderData/Live/partner2dg/"
+    # The server's ssh-ed25519 key as published on Galaxus's "Transmission and file naming" page
+    # (checked 2026-12-03). Connections are refused if the server shows a different key.
+    sftp_host_key_sha256: str = "SHA256:gGWN84wwxwjN1/DxK/t/cdLy1FpoT+0gQjLVu7WhsUI"
+    # dg2partner = from Galaxus to us, partner2dg = from us to Galaxus. Galaxus's standard folders;
+    # "the paths may differ", so check them against the access data from the ticket.
+    sftp_in_test_dir: str = "/OrderData_CH/Test/dg2partner/"
+    sftp_in_live_dir: str = "/OrderData_CH/Live/dg2partner/"
+    sftp_out_test_dir: str = "/OrderData_CH/Test/partner2dg/"
+    sftp_out_live_dir: str = "/OrderData_CH/Live/partner2dg/"
 
     def csv_path(self) -> Path:
         return Path(self.output_file) if self.output_file else default_output_dir() / CSV_FILE_NAME

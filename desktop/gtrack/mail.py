@@ -1,9 +1,9 @@
 """Customer emails with the tracking link.
 
 When a number is assigned and the phone asks for it ("notify"), the email is queued, not sent:
-emails collected during the day go out at mail_send_time (17:00); later assignments go out
-mail_delay_minutes after the assignment. Until then the phone can cancel it, and an undo cancels it
-too. All numbers of an order that are due together go into one email.
+all emails of the day go out together at mail_send_time (18:00, after work); a number assigned
+after that goes out at that time the next day. Until then the phone can cancel it, and an undo
+cancels it too. All numbers of an order that are due together go into one email.
 
 Who gets one (decided again at sending, from fresh ERP data):
 - Swiss Post numbers: always.
@@ -96,10 +96,10 @@ def skip_reason(number: str, info: MailInfo, service_code: str, classic_codes: l
     return ""
 
 
-def send_time(now: datetime, send_at: dtime, delay: timedelta) -> datetime:
-    """Today at the send time, or after the delay once that has passed."""
+def send_time(now: datetime, send_at: dtime) -> datetime:
+    """Today at the send time, or tomorrow at that time once it has passed."""
     batch = datetime.combine(now.date(), send_at)
-    return batch if now < batch else now + delay
+    return batch if now < batch else batch + timedelta(days=1)
 
 
 # --- texts ------------------------------------------------------------------------------------
@@ -454,8 +454,8 @@ class MailQueue:
             hour, minute = (int(part) for part in self.config.mail_send_time.split(":"))
             at = dtime(hour, minute)
         except ValueError:
-            at = dtime(17, 0)
-        return send_time(now, at, timedelta(minutes=self.config.mail_delay_minutes))
+            at = dtime(18, 0)
+        return send_time(now, at)
 
     def _load(self) -> None:
         try:

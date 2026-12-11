@@ -91,7 +91,7 @@
     <string name="scope_location">Aufträge von %1$s</string>
     <string name="settings_mail">Tracking-Mails</string>
     <string name="settings_mail_manual_review">E-Mail manuell prüfen</string>
-    <string name="settings_mail_manual_review_explainer">Ein: Vor jeder Tracking-Mail an den Kunden wird nachgefragt. Aus: Tracking-Mails werden automatisch um 17:00 versendet (nach 17:00 fünf Minuten nach dem Zuordnen). Bis dahin können sie im Verlauf gestoppt werden.</string>
+    <string name="settings_mail_manual_review_explainer">Ein: Vor jeder Tracking-Mail an den Kunden wird nachgefragt. Aus: Tracking-Mails werden automatisch um 18:00 versendet (nach 18:00 zugeordnete am nächsten Tag um 18:00). Bis dahin können sie im Verlauf gestoppt werden.</string>
     <string name="scan_mail_question_title">Tracking-Link senden?</string>
     <string name="scan_mail_question_message">Soll der Kunde eine E-Mail mit dem Tracking-Link erhalten?</string>
     <string name="scan_mail_send">Senden</string>

@@ -77,8 +77,7 @@ The log `gtrack.log` and, by default, `TrackingNumbers.csv` are in the same fold
   "mail_test_recipient": "a.hafner@graphicart.ch",
   "mail_from": "noreply@graphicart.ch",
   "mail_reply_to": "info@graphicart.ch",
-  "mail_send_time": "17:00",
-  "mail_delay_minutes": 5,
+  "mail_send_time": "18:00",
   "dpd_classic_service_codes": [],
   "smtp_server": "smtp-relay.gmail.com",
   "smtp_port": 587,
@@ -111,8 +110,8 @@ The log `gtrack.log` and, by default, `TrackingNumbers.csv` are in the same fold
 Off by default (`mail_enabled`). When on, the phone asks for an email with each assignment (`"notify"`), either
 automatically or after a Yes/No question if *E-Mail manuell prüfen* is on in the app's settings.
 
-- **When:** emails collected during the day go out at `mail_send_time` (17:00). Assignments after that go out
-  `mail_delay_minutes` (5) later. Until then the email can be stopped in the app's *History*; an undo stops it too.
+- **When:** all emails of the day go out together at `mail_send_time` (18:00, after work). A number assigned
+  after that goes out at that time the next day. Until then the email can be stopped in the app's *History*; an undo stops it too.
   All numbers of an order that are due together go into one email.
 - **On the phone:** the order list already says per order whether an email is possible. The app only asks where it is,
   and warns before assigning when the customer has no email address.
