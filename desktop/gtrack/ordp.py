@@ -264,14 +264,14 @@ def order_summary(order: GalaxusOrder) -> str:
         notes.append(f"Endkunden-Referenz {order.end_customer_reference}")
     if notes:
         lines += ["Hinweise: " + ", ".join(notes), ""]
-    lines.append("Positionen:")
+    lines.append("Positionen (Preise exkl. MWST):")
     for item in order.items:
         quantity = f"{item.quantity.normalize():f}"
         dates = f", Liefertermin {item.delivery_date[:10]}" if item.delivery_date else ""
         lines.append(f"  {item.line_id}. {quantity} × {item.supplier_pid or '?'} {item.description}".rstrip())
         lines.append(f"      EAN {item.gtin or '–'}, Galaxus-Nr. {item.buyer_pid or '–'}, "
                      f"Preis {_amount(item.price)}, Total {_amount(item.line_amount)}{dates}")
-    lines += ["", f"Bestellwert {_amount(order.total_amount)} {order.currency}".rstrip(), "",
+    lines += ["", f"Bestellwert {_amount(order.total_amount)} {order.currency} exkl. MWST".replace("  ", " "), "",
               f"In A3 erfassen mit Referenz {order.order_id}."]
     return "\n".join(lines)
 
