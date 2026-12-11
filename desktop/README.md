@@ -277,7 +277,10 @@ Pending watchdog re-checks are kept in memory, so they're lost when the window t
 **Checking a server without a phone:** `installer\check_server.ps1`, run on the server, goes through the order
 list, assign, undo and email queue like the app does. It only runs with `db_dry_run` on and emails in test mode.
 
-**Editing `config.json` by hand** on the server: the task starts G-Track every 5 minutes, which can happen between
+**Editing `config.json` by hand** on the server, the easy way: open the G-Track window (it takes over from the
+background task), click **Konfigurationsordner**, edit `config.json` in an editor started as administrator, then click
+**Neu starten**: G-Track reads the file again. Settings changed in the window meanwhile only update their own fields,
+so the edit isn't overwritten. Without the window: the task starts G-Track every 5 minutes, which can happen between
 stopping it and saving, and it would then run with the old file. So disable the task first (admin PowerShell):
 
 ```powershell

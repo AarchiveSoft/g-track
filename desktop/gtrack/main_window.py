@@ -81,6 +81,7 @@ class MainWindow(QMainWindow):
     open_csv_requested = pyqtSignal()
     open_folder_requested = pyqtSignal()
     open_config_folder_requested = pyqtSignal()
+    restart_requested = pyqtSignal()
     port_change_requested = pyqtSignal(int)
     csv_path_change_requested = pyqtSignal(str)
     new_token_requested = pyqtSignal()
@@ -223,7 +224,11 @@ class MainWindow(QMainWindow):
         copy_token = _secondary("Token kopieren")
         copy_token.clicked.connect(lambda: self.copy_requested.emit(self._token))
         details.addWidget(copy_token, 3, 1, Qt.AlignmentFlag.AlignLeft)
-        details.setRowStretch(4, 1)
+        new_token = QPushButton("Neues Token erzeugen")
+        new_token.setObjectName("DangerButton")
+        new_token.clicked.connect(self._confirm_new_token)
+        details.addWidget(new_token, 4, 1, Qt.AlignmentFlag.AlignLeft)
+        details.setRowStretch(5, 1)
         row.addLayout(details, 1)
         layout.addLayout(row)
 
@@ -274,15 +279,15 @@ class MainWindow(QMainWindow):
         actions.addWidget(manage_users)
         config_folder = _secondary("Konfigurationsordner")
         config_folder.setToolTip("Öffnet den Ordner mit config.json, Log und Galaxus-Dateien.\n"
-                                 "Änderungen an config.json gelten erst nach einem Neustart von G-Track;\n"
-                                 "G-Track vorher beenden, sonst kann es die Datei überschreiben.")
+                                 "Änderungen an config.json gelten nach «Neu starten».")
         config_folder.clicked.connect(self.open_config_folder_requested)
         actions.addWidget(config_folder)
+        restart = _secondary("Neu starten")
+        restart.setToolTip("Liest config.json neu ein und startet Empfang, E-Mails und Galaxus neu.\n"
+                           "Dauert einige Sekunden; währenddessen werden keine Nummern empfangen.")
+        restart.clicked.connect(self.restart_requested)
+        actions.addWidget(restart)
         actions.addStretch()
-        new_token = QPushButton("Neues Token erzeugen")
-        new_token.setObjectName("DangerButton")
-        new_token.clicked.connect(self._confirm_new_token)
-        actions.addWidget(new_token)
         layout.addLayout(actions)
         return frame
 

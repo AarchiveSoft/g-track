@@ -3,12 +3,13 @@ window and the background mode."""
 
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
 
 from .api import Api, ApiEvents
-from .config import Config, config_file, load_config, save_config
+from .config import Config, ConfigUnreadable, config_file, load_config, save_fields
 from . import edi
 from .delr import DelrQueue
 from .galaxus import GalaxusParcels
@@ -38,12 +39,22 @@ class Services:
     server: ReceiverServer
 
 
+log = logging.getLogger(__name__)
+
+
+def _save_users(config: Config) -> None:
+    try:
+        save_fields(config, "users", "locations")
+    except ConfigUnreadable as exc:  # being edited by hand: keep it running, but say so in the log
+        log.error("Users/locations NOT saved, config.json is broken: %s", exc)
+
+
 def build_services(events: ApiEvents, default_host: Callable[[], str]) -> Services:
     c = load_config()
     store = ScanStore(c.csv_path())
     repository = SqlAnywhereOrderRepository(c.db_connection) if c.db_connection else DemoOrderRepository()
     orders = OrderService(repository, c.db_dry_run, c.order_lookback_days, c.tracking_max_length)
-    users = UserDirectory(c, lambda: save_config(c))
+    users = UserDirectory(c, lambda: _save_users(c))
     # Runs on the watchdog thread; QtApiEvents hands it to the GUI thread.
     watchdog = AssignmentWatchdog(
         orders, on_lost=lambda order, number, actor: events.assignment_lost(lost_message(order, number, actor)))

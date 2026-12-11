@@ -171,8 +171,9 @@ def load_config(path: Path | None = None) -> Config:
     return config
 
 
-# The GUI thread and HTTP worker threads (new user tokens) both save.
-_save_lock = threading.Lock()
+# The GUI thread and HTTP worker threads (new user tokens) both save. Reentrant: save_fields loads,
+# and loading can save a new token.
+_save_lock = threading.RLock()
 
 
 def save_config(config: Config, path: Path | None = None) -> None:
@@ -181,6 +182,18 @@ def save_config(config: Config, path: Path | None = None) -> None:
         tmp = path.with_suffix(".tmp")
         tmp.write_text(json.dumps(asdict(config), indent=2, ensure_ascii=False), encoding="utf-8")
         tmp.replace(path)
+
+
+def save_fields(config: Config, *names: str, path: Path | None = None) -> None:
+    """Save only these fields; the rest of config.json stays as it is on disk. So a hand edit made
+    while G-Track runs isn't overwritten by a setting changed in the window (the edit takes effect at
+    the next start). Raises ConfigUnreadable for a broken file, which is then left alone."""
+    path = path or config_file()
+    with _save_lock:
+        saved = load_config(path) if path.exists() else Config()
+        for name in names:
+            setattr(saved, name, getattr(config, name))
+        save_config(saved, path)
 
 
 def _legacy_token() -> str:

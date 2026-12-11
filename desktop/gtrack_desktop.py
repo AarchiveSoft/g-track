@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import logging
 import sys
+import threading
+import time
 from logging.handlers import RotatingFileHandler
 
 from PyQt6.QtCore import QLockFile
@@ -57,6 +59,17 @@ def run_background() -> int:
         return 1
 
 
+def wait_for_service_threads(timeout_s: float = 60) -> None:
+    """After a stop the queues finish their current round (an SFTP upload, say) in the background;
+    a restarted copy must not work on the same files at the same time."""
+    deadline = time.monotonic() + timeout_s
+    for thread in threading.enumerate():
+        if thread.name.startswith("gtrack-") and thread is not threading.current_thread():
+            thread.join(max(0.0, deadline - time.monotonic()))
+            if thread.is_alive():
+                log.warning("%s still running after restart wait", thread.name)
+
+
 def main() -> int:
     if autostart.BACKGROUND_ARG in sys.argv:
         return run_background()
@@ -79,17 +92,24 @@ def main() -> int:
             return 0
         log.info("Took over from the background task")
 
-    try:
-        controller = GTrackApp(app, start_minimized=autostart.MINIMIZED_ARG in sys.argv,  # noqa: F841
-                               managed=managed)  # (keeps it alive)
-    except ConfigUnreadable as exc:
-        log.error("config.json is broken: %s", exc)
-        QMessageBox.critical(None, "G-Track Empfänger",
-                             f"Die Einstellungsdatei ist fehlerhaft und wurde nicht verändert:\n\n{exc}\n\n"
-                             "Bitte korrigieren und G-Track erneut starten.")
-        code = 1
-    else:
+    start_minimized = autostart.MINIMIZED_ARG in sys.argv
+    while True:
+        try:
+            controller = GTrackApp(app, start_minimized=start_minimized, managed=managed)  # (keeps it alive)
+        except ConfigUnreadable as exc:
+            log.error("config.json is broken: %s", exc)
+            QMessageBox.critical(None, "G-Track Empfänger",
+                                 f"Die Einstellungsdatei ist fehlerhaft und wurde nicht verändert:\n\n{exc}\n\n"
+                                 "Bitte korrigieren und G-Track erneut starten.")
+            code = 1
+            break
         code = app.exec()
+        if not controller.restart_requested:
+            break
+        # "Neu starten": same process and lock, so the background task stays out of it.
+        wait_for_service_threads()
+        start_minimized = False
+        log.info("Restarting with config.json read again")
     if managed:
         lock.unlock()  # before the task starts, or it would see us still running and exit
         autostart.start_task()

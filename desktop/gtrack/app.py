@@ -15,7 +15,7 @@ from PyQt6.QtWidgets import QApplication, QMenu, QSystemTrayIcon
 
 from resource_utils import resource_path
 
-from .config import Config, config_file, new_token, save_config
+from .config import Config, ConfigUnreadable, config_file, new_token, save_fields
 from .delr import describe as delr_mode
 from .mail import describe as mail_mode
 from .invo import describe as invo_mode
@@ -39,6 +39,7 @@ class GTrackApp(QObject):
         super().__init__()
         self.app = app
         self.managed = managed
+        self.restart_requested = False
         self.events = QtApiEvents()
         services = build_services(self.events, default_host=lambda: self.selected_address)
         self.config: Config = services.config
@@ -109,6 +110,7 @@ class GTrackApp(QObject):
         w.open_csv_requested.connect(self._open_csv)
         w.open_folder_requested.connect(self._open_folder)
         w.open_config_folder_requested.connect(self._open_config_folder)
+        w.restart_requested.connect(self._restart)
         w.port_change_requested.connect(self._change_port)
         w.csv_path_change_requested.connect(self._change_csv_path)
         w.new_token_requested.connect(self._regenerate_token)
@@ -237,6 +239,7 @@ class GTrackApp(QObject):
                                   self.icon, 4000)
 
     def quit(self) -> None:
+        self._address_timer.stop()
         self.watchdog.stop()
         self.mail.stop()
         self.delr.stop()
@@ -252,7 +255,18 @@ class GTrackApp(QObject):
     def _update_config(self, **changes) -> None:
         for key, value in changes.items():
             setattr(self.config, key, value)
-        save_config(self.config)
+        try:
+            save_fields(self.config, *changes)
+        except ConfigUnreadable as exc:
+            log.error("Setting NOT saved, config.json is broken: %s", exc)
+            self.window.show_message("Einstellung nicht gespeichert",
+                                     f"config.json ist fehlerhaft und wurde nicht verändert:\n\n{exc}\n\n"
+                                     "Die Einstellung gilt nur bis zum nächsten Neustart.")
+
+    def _restart(self) -> None:
+        """Re-read config.json: stop everything and let main() build a fresh controller."""
+        self.restart_requested = True
+        self.quit()
 
     def _show_db_mode(self) -> None:
         text, status = db_mode(self.config, self.orders.dry_run)
