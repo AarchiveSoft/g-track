@@ -50,7 +50,7 @@ def dummy_tracking(order: GalaxusOrder) -> str:
 
 def _address(order: GalaxusOrder) -> DelrAddress:
     a = order.delivery
-    return DelrAddress(name=a.name, name2=a.name2, street=a.street, zip_code=a.zip_code, city=a.city,
+    return DelrAddress(name=a.name, name2=a.name2 or a.department, street=a.street, zip_code=a.zip_code, city=a.city,
                        country_code=a.country_code or "CH")
 
 

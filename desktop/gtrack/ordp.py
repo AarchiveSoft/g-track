@@ -144,8 +144,11 @@ def parse_order(data: bytes) -> GalaxusOrder:
         roles = {(r.text or "").strip() for r in party.findall(f"{_O}PARTY_ROLE")}
         if "delivery" in roles:
             a = party.find(f"{_O}ADDRESS")
+            # Companies have a NAME; private customers only a contact (title, first name, name).
+            contact = " ".join(p for p in (_text(a, "o:CONTACT_DETAILS/b:FIRST_NAME"),
+                                           _text(a, "o:CONTACT_DETAILS/b:CONTACT_NAME")) if p)
             delivery = OrderAddress(
-                name=_text(a, "b:NAME"), name2=_text(a, "b:NAME2"), name3=_text(a, "b:NAME3"),
+                name=_text(a, "b:NAME") or contact, name2=_text(a, "b:NAME2"), name3=_text(a, "b:NAME3"),
                 department=_text(a, "b:DEPARTMENT"), street=_text(a, "b:STREET"), zip_code=_text(a, "b:ZIP"),
                 city=_text(a, "b:CITY"), country_code=_text(a, "b:COUNTRY_CODED"), email=_text(a, "b:EMAIL"),
                 phone=_text(a, "b:PHONE"))
