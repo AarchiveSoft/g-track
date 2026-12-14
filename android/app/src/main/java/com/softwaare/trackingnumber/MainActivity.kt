@@ -23,6 +23,13 @@ import kotlinx.coroutines.launch
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.SystemBarStyle
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsTopHeight
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.graphics.Color
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -76,6 +83,18 @@ class MainActivity : ComponentActivity() {
                 val kioskPhone = remember { kiosk.isDeviceOwner }
                 val locked = kioskPhone && settings?.kioskEnabled == true
                 val scope = rememberCoroutineScope()
+                // Locked, the system draws the bar icons white whatever the app asks for (seen on
+                // Motorola), so they vanish on a light theme. Black bars keep them readable.
+                LaunchedEffect(locked) {
+                    if (locked) {
+                        enableEdgeToEdge(
+                            statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+                            navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.BLACK),
+                        )
+                    } else {
+                        enableEdgeToEdge()
+                    }
+                }
                 // Locked: Back never leaves G-Track; it returns to the scan tab (screens inside
                 // the scan tab handle Back themselves first).
                 BackHandler(enabled = locked && tab != Tab.SCAN) { tab = Tab.SCAN }
@@ -83,6 +102,9 @@ class MainActivity : ComponentActivity() {
                 Scaffold(
                     topBar = {
                         val s = settings
+                        if (locked) {
+                            Box(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).background(Color.Black))
+                        }
                         if (kioskPhone && s != null && !s.kioskEnabled) {
                             MaintenanceBanner(
                                 canLock = s.kioskPinHash.isNotBlank(),

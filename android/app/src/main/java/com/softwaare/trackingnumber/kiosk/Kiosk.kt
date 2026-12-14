@@ -11,6 +11,8 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import android.util.Log
 
@@ -58,7 +60,29 @@ class Kiosk(context: Context) {
             )
             setHome(true)
             if (!isLocked()) activity.startLockTask()
+            wakeRemoteSupport(activity)
         }.onFailure { Log.w(TAG, "Entering kiosk mode failed", it) }
+    }
+
+    /**
+     * TeamViewer Host drops every incoming session until its own screen has been opened once
+     * since the phone started (seen on the Motorola edge 50 neo with Host 15.84; not caused by
+     * kiosk mode). So once per boot G-Track opens Host and comes back a few seconds later.
+     */
+    private fun wakeRemoteSupport(activity: Activity) {
+        val boot = Settings.Global.getInt(context.contentResolver, Settings.Global.BOOT_COUNT, -1)
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        if (boot < 0 || prefs.getInt(KEY_WOKEN_BOOT, -1) == boot) return
+        val host = context.packageManager.getLaunchIntentForPackage(TEAMVIEWER_HOST) ?: return
+        // Remember first: if anything below fails, it isn't retried in a loop.
+        prefs.edit().putInt(KEY_WOKEN_BOOT, boot).apply()
+        activity.startActivity(host.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION))
+        val back = Intent(context, activity.javaClass)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
+        Handler(Looper.getMainLooper()).postDelayed(
+            { runCatching { context.startActivity(back) }.onFailure { Log.w(TAG, "Back to G-Track failed", it) } },
+            BACK_AFTER_MS,
+        )
     }
 
     /** Maintenance: the phone behaves normally again until kiosk mode is switched back on. */
@@ -115,6 +139,10 @@ class Kiosk(context: Context) {
     companion object {
         private const val TAG = "Kiosk"
         private const val REMOTE_SUPPORT_PREFIX = "com.teamviewer."
+        private const val TEAMVIEWER_HOST = "com.teamviewer.host.market"
+        private const val PREFS = "kiosk"
+        private const val KEY_WOKEN_BOOT = "teamviewer_woken_boot"
+        private const val BACK_AFTER_MS = 3_000L
         /** BatteryManager.BATTERY_PLUGGED_AC | _USB | _WIRELESS: the magnetic stand charges wirelessly. */
         private const val STAY_ON_ANY_CHARGER = "7"
     }

@@ -52,9 +52,29 @@ stand). Staff can't leave it; an admin can, with a PIN. This needs G-Track to be
    & "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe" shell appops set com.teamviewer.host.market PROJECT_MEDIA allow
    ```
 
-   **Control (not just viewing):** on Motorola, Host controls the phone through Motorola's built-in
-   enterprise service (no add-on, no accessibility service). It needs TeamViewer's
-   *Mobile Device Support* license; without it you only see the screen.
+   **Install only Host**, not QuickSupport as well: two TeamViewer apps get in each other's way.
+
+   **Sessions dropping right after connecting:** Host drops every session until its own screen has
+   been opened once since the phone started (a TeamViewer quirk, not caused by kiosk mode). In
+   kiosk mode G-Track handles this: after every restart it opens Host for about 3 seconds and
+   comes back by itself. Outside kiosk mode, open Host once by hand after a restart. After a
+   TeamViewer update, restart the phone so the same happens again.
+
+   Phone 1 (Zürich) also has Host exempted from battery saving. It's not known to be needed, but
+   harmless:
+
+   ```powershell
+   & "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe" shell dumpsys deviceidle whitelist +com.teamviewer.host.market
+   & "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe" shell cmd appops set com.teamviewer.host.market RUN_ANY_IN_BACKGROUND allow
+   ```
+
+   **Control (not just viewing) doesn't work yet on the Motorola edge 50 neo.** You see the screen
+   and can transfer files, but clicks from the PC are ignored. On Motorola, input goes through
+   Motorola's built-in enterprise service, and it rejects TeamViewer (phone log:
+   `RemoteEnterpriseSdk: Error checking package name` / `EnterpriseEventInjectionManager: No
+   certificate match`). It's the same with QuickSupport, and the licence (Corporate) isn't the
+   cause. Probably Motorola expects the device-management app to approve TeamViewer first (Samsung
+   works like that with Knox). TeamViewer support is looking into it: ticket #55385491 (December 2026).
 
    **Test a remote session now**, while the phone is still unlocked.
 5. **Pair G-Track:** open G-Track. In G-Track Desktop's window, choose the *location* (Bern or
@@ -67,9 +87,8 @@ stand). Staff can't leave it; an admin can, with a PIN. This needs G-Track to be
    - Home and Recents do nothing; Back only goes back to the scan tab.
    - Restart the phone (hold power): it comes back straight into G-Track, with no lock screen.
    - On the stand the screen stays on.
-   - **A TeamViewer session works while it's locked.** If TeamViewer can't show or control the
-     screen in kiosk mode, tell me: G-Track already allows TeamViewer's apps next to itself, but
-     this hasn't been tried on a real phone yet.
+   - **A TeamViewer session works while it's locked**, also right after a restart: you see
+     G-Track's screen. (G-Track allows TeamViewer's apps next to itself in kiosk mode.)
 
 ## Maintenance (on site or through TeamViewer)
 
