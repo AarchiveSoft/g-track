@@ -15,6 +15,10 @@ stand). Staff can't leave it; an admin can, with a PIN. This needs G-Track to be
   uninstalled, so an update signed with another key can't be installed, and the only way out is a
   factory reset. Build every future version on this PC, or with this key.
 
+**adb in short:** the Android tool for a phone connected by USB. `adb devices` lists connected phones
+("unauthorized" = confirm the prompt on the phone), `adb install file.apk` installs an app,
+`adb shell …` runs a command on the phone. Every command below starts with the full path to adb.
+
 ## Setting up a phone (about 20 minutes)
 
 1. **First start:** connect to Wi-Fi. **Skip every account** (Google, Motorola) and **don't set a screen
@@ -30,10 +34,29 @@ stand). Staff can't leave it; an admin can, with a PIN. This needs G-Track to be
    ```
 
    The second line must answer `Success: Device owner set to package …`.
-4. **Now accounts are fine:** add the Google account if you want the Play Store, and install
-   **TeamViewer Host**. Assign it to the company account (unattended access), plus the add-on it offers.
-   Allow what it asks for (accessibility service, screen recording). **Test a remote session now**,
-   while the phone is still unlocked.
+4. **TeamViewer Host, without a Google account:** TeamViewer's site only links QuickSupport, but
+   Host is on the same server: `https://dl.teamviewer.com/mobile/TeamViewerHost.apk` (~68 MB).
+   Download it on the PC and install it like G-Track:
+
+   ```powershell
+   & "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe" install TeamViewerHost.apk
+   ```
+
+   Open it on the phone and assign it to the company TeamViewer account (unattended access).
+
+   **Screen-recording prompt:** Android asks "Aufnehmen oder Streamen mit der Host App starten?" at every
+   connection, which makes unattended access impossible. This pre-approves it for TeamViewer Host
+   (undo: `... PROJECT_MEDIA default`):
+
+   ```powershell
+   & "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe" shell appops set com.teamviewer.host.market PROJECT_MEDIA allow
+   ```
+
+   **Control (not just viewing):** on Motorola, Host controls the phone through Motorola's built-in
+   enterprise service (no add-on, no accessibility service). It needs TeamViewer's
+   *Mobile Device Support* license; without it you only see the screen.
+
+   **Test a remote session now**, while the phone is still unlocked.
 5. **Pair G-Track:** open G-Track. In G-Track Desktop's window, choose the *location* (Bern or
    Zürich) and scan its QR code, so scans are credited to the location rather than a person. Under
    Settings, set the device name (for example "Logistik Bern"), then *Verbindung testen*.
