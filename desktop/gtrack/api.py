@@ -347,9 +347,9 @@ class Api:
         return Response(200, result.to_json())
 
     def _galaxus_access(self, principal: Principal) -> str:
-        """Only people can have it; the PC token (tests, tools) always may."""
+        """Set per person and per location (shared phone); the PC token (tests, tools) always may."""
         if principal.location:
-            return ""
+            return self.users.location_galaxus_access(principal.location)
         if not principal.user:
             return "always"
         return self.users.galaxus_access(principal.user)

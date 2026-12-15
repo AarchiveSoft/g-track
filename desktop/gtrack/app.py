@@ -200,7 +200,7 @@ class GTrackApp(QObject):
                                   "eingetragene Benutzer angezeigt.")
         dialog = UsersDialog(self.users.settings_rows(logins), self.users.locations(), note, self.window)
         if dialog.exec():
-            self.users.apply_settings(dialog.result_rows())
+            self.users.apply_settings(dialog.result_rows(), dialog.result_location_galaxus())
 
     def _open_csv(self) -> None:
         path = self.store.path

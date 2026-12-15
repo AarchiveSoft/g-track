@@ -42,6 +42,7 @@ GALAXUS_ACCESS = ("", "optional", "always")
 class Location:
     id: str  # art_proto.p2_lagerort, e.g. "2"
     name: str  # e.g. "Zürich"
+    galaxus: str = ""  # GALAXUS_ACCESS of the location's shared phone
 
 
 def default_name(login: str) -> str:
@@ -103,7 +104,7 @@ class UserDirectory:
         return location if location in self._config.locations else ""
 
     def galaxus_access(self, login: str | None) -> str:
-        """"always", "optional" or "" for this person (shared location phones: always "")."""
+        """"always", "optional" or "" for this person."""
         entry = self._config.users.get(login or "") or {}
         value = str(entry.get("galaxus") or "")
         return value if value in GALAXUS_ACCESS else ""
@@ -122,9 +123,18 @@ class UserDirectory:
         # Shown people first, alphabetically; hidden logins at the end.
         return sorted(rows, key=lambda r: (r.hidden, (r.custom_name or r.default_name).casefold()))
 
-    def apply_settings(self, rows: Iterable[UserSettings]) -> None:
-        """Store the dialog's rows. Tokens are kept; entries with nothing to remember are dropped."""
+    def apply_settings(self, rows: Iterable[UserSettings], location_galaxus: dict[str, str] | None = None) -> None:
+        """Store the dialog's rows (and the shared phones' Galaxus access per location). Tokens are
+        kept; entries with nothing to remember are dropped."""
         with self._lock:
+            for location_id, value in (location_galaxus or {}).items():
+                entry = self._config.locations.get(location_id)
+                if entry is None:
+                    continue
+                if value in GALAXUS_ACCESS and value:
+                    entry["galaxus"] = value
+                else:
+                    entry.pop("galaxus", None)
             for row in rows:
                 entry = dict(self._config.users.get(row.login) or {})
                 galaxus = row.galaxus if row.galaxus in GALAXUS_ACCESS else ""
@@ -159,8 +169,14 @@ class UserDirectory:
     def token_for_location(self, location_id: str) -> str:
         return self._token(self._config.locations, location_id)
 
+    def location_galaxus_access(self, location_id: str) -> str:
+        """"always", "optional" or "" for the location's shared phone."""
+        value = str((self._config.locations.get(location_id) or {}).get("galaxus") or "")
+        return value if value in GALAXUS_ACCESS else ""
+
     def locations(self) -> list[Location]:
-        return [Location(loc, self.location_name(loc)) for loc in sorted(self._config.locations)]
+        return [Location(loc, self.location_name(loc), self.location_galaxus_access(loc))
+                for loc in sorted(self._config.locations)]
 
     # --- helpers ----------------------------------------------------------------------------
 

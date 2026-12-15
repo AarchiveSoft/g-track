@@ -1,4 +1,5 @@
-"""'Benutzer verwalten': which logins are offered for pairing, their names and home locations."""
+"""'Benutzer verwalten': which logins are offered for pairing, their names and home locations, and
+Galaxus access for people and for the locations' shared phones."""
 
 from __future__ import annotations
 
@@ -29,7 +30,7 @@ class UsersDialog(QDialog):
                  parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.setWindowTitle("Benutzer verwalten")
-        self.resize(760, 560)
+        self.resize(760, 680)
         self._rows = rows
         self._locations = locations
 
@@ -43,6 +44,7 @@ class UsersDialog(QDialog):
             "<i>alle</i> = Bern und Zürich.<br><b>Galaxus</b>: Galaxus-Pakete (mehrere Aufträge, eine "
             "Sendungsnummer) in der App. <i>immer</i> = immer da, <i>wählbar</i> = in den App-Einstellungen "
             "einschaltbar (Stellvertretung)."
+            "<br>Die gemeinsamen Geräte der Standorte stehen unten."
         )
         hint.setProperty("role", "muted")
         hint.setWordWrap(True)
@@ -72,6 +74,27 @@ class UsersDialog(QDialog):
             self._fill_row(index, row)
         layout.addWidget(self.table, 1)
 
+        # Shared phones (paired to a location, not a person): only Galaxus applies to them.
+        title = QLabel("<b>Gemeinsame Geräte (Standorte)</b>")
+        layout.addWidget(title)
+        self.location_table = QTableWidget(len(locations), 2)
+        self.location_table.setHorizontalHeaderLabels(["Standort", "Galaxus"])
+        self.location_table.verticalHeader().setVisible(False)
+        self.location_table.setShowGrid(False)
+        self.location_table.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
+        self.location_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.location_table.verticalHeader().setDefaultSectionSize(40)
+        location_header = self.location_table.horizontalHeader()
+        location_header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+        location_header.setSectionResizeMode(1, QHeaderView.ResizeMode.Fixed)
+        self.location_table.setColumnWidth(1, 110)
+        for index, loc in enumerate(locations):
+            self.location_table.setItem(index, 0, QTableWidgetItem(loc.name))
+            self.location_table.setCellWidget(index, 1, _galaxus_combo(loc.galaxus))
+        self.location_table.setFixedHeight(
+            self.location_table.horizontalHeader().sizeHint().height() + 40 * len(locations) + 4)
+        layout.addWidget(self.location_table)
+
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel)
         buttons.button(QDialogButtonBox.StandardButton.Save).setText("Speichern")
         cancel = buttons.button(QDialogButtonBox.StandardButton.Cancel)
@@ -100,11 +123,7 @@ class UsersDialog(QDialog):
         location.setCurrentIndex(max(0, location.findData(row.location)))
         self.table.setCellWidget(index, LOCATION, location)
 
-        galaxus = QComboBox()
-        for label, value in GALAXUS_CHOICES:
-            galaxus.addItem(label, value)
-        galaxus.setCurrentIndex(max(0, galaxus.findData(row.galaxus)))
-        self.table.setCellWidget(index, GALAXUS, galaxus)
+        self.table.setCellWidget(index, GALAXUS, _galaxus_combo(row.galaxus))
 
         paired = QTableWidgetItem("gekoppelt" if row.paired else "–")
         paired.setToolTip("Für diese Person wurde schon ein QR-Code angezeigt.")
@@ -126,3 +145,19 @@ class UsersDialog(QDialog):
                 galaxus=galaxus.currentData() or "",
             ))
         return result
+
+    def result_location_galaxus(self) -> dict[str, str]:
+        """Location id -> Galaxus access of its shared phone."""
+        result = {}
+        for index, loc in enumerate(self._locations):
+            combo: QComboBox = self.location_table.cellWidget(index, 1)  # type: ignore[assignment]
+            result[loc.id] = combo.currentData() or ""
+        return result
+
+
+def _galaxus_combo(current: str) -> QComboBox:
+    combo = QComboBox()
+    for label, value in GALAXUS_CHOICES:
+        combo.addItem(label, value)
+    combo.setCurrentIndex(max(0, combo.findData(current)))
+    return combo
