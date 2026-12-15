@@ -10,6 +10,8 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.media.AudioManager
+import android.os.UserManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -60,6 +62,7 @@ class Kiosk(context: Context) {
             )
             setHome(true)
             allowWifiSetup()
+            lockVolume()
             if (!isLocked()) activity.startLockTask()
             wakeRemoteSupport(activity)
         }.onFailure { Log.w(TAG, "Entering kiosk mode failed", it) }
@@ -101,12 +104,29 @@ class Kiosk(context: Context) {
         }.onFailure { Log.w(TAG, "Allowing Wi-Fi setup failed", it) }
     }
 
+    /**
+     * The scan sound plays at the notification volume: set it to maximum, out of silent/vibrate
+     * mode, and keep staff from turning it down (volume keys do nothing while locked).
+     */
+    private fun lockVolume() {
+        runCatching {
+            dpm.clearUserRestriction(admin, UserManager.DISALLOW_ADJUST_VOLUME) // so the changes below apply
+            val audio = context.getSystemService(AudioManager::class.java)
+            runCatching { audio.ringerMode = AudioManager.RINGER_MODE_NORMAL }
+            for (stream in listOf(AudioManager.STREAM_NOTIFICATION, AudioManager.STREAM_RING)) {
+                audio.setStreamVolume(stream, audio.getStreamMaxVolume(stream), 0)
+            }
+            dpm.addUserRestriction(admin, UserManager.DISALLOW_ADJUST_VOLUME)
+        }.onFailure { Log.w(TAG, "Locking the volume failed", it) }
+    }
+
     /** Maintenance: the phone behaves normally again until kiosk mode is switched back on. */
     fun leave(activity: Activity?) {
         if (!isDeviceOwner) return
         runCatching {
             if (activity != null && isLocked()) activity.stopLockTask()
             setHome(false)
+            dpm.clearUserRestriction(admin, UserManager.DISALLOW_ADJUST_VOLUME)
             dpm.setKeyguardDisabled(admin, false)
             dpm.setStatusBarDisabled(admin, false)
             dpm.setGlobalSetting(admin, Settings.Global.STAY_ON_WHILE_PLUGGED_IN, "0")

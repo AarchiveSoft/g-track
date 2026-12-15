@@ -147,6 +147,8 @@ $adb = "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe"
    - Home and Recents do nothing; Back only goes back to the scan tab.
    - Restart the phone (hold power): it comes back straight into G-Track, with no lock screen.
    - On the stand the screen stays on.
+   - Volume keys do nothing; the scan sound plays at full notification volume (set when locking,
+     also out of silent mode). In maintenance the volume can be changed again.
    - **A TeamViewer session works while it's locked**, also right after a restart: you see
      G-Track's screen. (G-Track allows TeamViewer's apps next to itself in kiosk mode.)
 
