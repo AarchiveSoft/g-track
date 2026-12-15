@@ -22,6 +22,15 @@ log = logging.getLogger(__name__)
 # on the posting date alone would drop delivery notes. The fallbacks only matter if a date is NULL.
 _DOCUMENT_DATE = "COALESCE(ap.p1_rechnungsdatum, ap.p1_lieferdatum, ap.p1_buchungsdatum)"
 
+# When an item was last saved in the ERP (date and time, never NULL). The order list is sorted by it:
+# an order created a week ago and saved again today, once the goods arrived, belongs at the top. The
+# document date often keeps the creation date (checked 2026-12-15: ~10% of items saved later than
+# their document date). G-Track's own writes go to do_stamm, so assigning doesn't move an order.
+_LAST_SAVED = "ap.p1_verarb_datum"
+
+# Recent = a document date or the last save within the lookback days.
+_RECENT = f"({_DOCUMENT_DATE} >= ? OR {_LAST_SAVED} >= ?)"
+
 # Only invoices ('f') and delivery notes ('l') can be shipped; offers, order confirmations etc. aren't
 # in art_proto anyway, this just makes it explicit.
 _SHIPPABLE = "ds.o1_status IN ('l', 'f')"
@@ -62,23 +71,23 @@ _SHIPPED_ONLY = """
 
 # Personal phones: orders last saved by this user.
 USER_ORDERS_SQL = _ORDER_SELECT + f"""
-WHERE {_DOCUMENT_DATE} >= ?
+WHERE {_RECENT}
   AND {_SHIPPABLE}
   AND ds.o1_user_name_last_update = ?
 """ + _SHIPPED_ONLY + _ORDER_GROUP + """
-ORDER BY belegdatum DESC
+ORDER BY MAX(ap.p1_verarb_datum) DESC
 """
 
 # Shared phones: orders with at least one item in this stock location (mixed orders count for both).
 # Filtering in a subquery keeps all of the order's items, so the location list stays complete.
 LOCATION_ORDERS_SQL = _ORDER_SELECT + f"""
-WHERE {_DOCUMENT_DATE} >= ?
+WHERE {_RECENT}
   AND {_SHIPPABLE}
-  AND ds.o1_ordernummer IN (SELECT p.p1_ordernummer FROM art_proto p
-                            WHERE p.p2_lagerort = ?
-                              AND COALESCE(p.p1_rechnungsdatum, p.p1_lieferdatum, p.p1_buchungsdatum) >= ?)
+  AND ds.o1_ordernummer IN (SELECT ap.p1_ordernummer FROM art_proto ap
+                            WHERE ap.p2_lagerort = ?
+                              AND {_RECENT})
 """ + _SHIPPED_ONLY + _ORDER_GROUP + """
-ORDER BY belegdatum DESC
+ORDER BY MAX(ap.p1_verarb_datum) DESC
 """
 
 ORDER_BY_NUMBER_SQL = _ORDER_SELECT + """
@@ -285,9 +294,9 @@ class SqlAnywhereOrderRepository:
 
     def recent_orders(self, since: date, user: str | None = None, location: str | None = None) -> list[Order]:
         if location:
-            rows = self._query(LOCATION_ORDERS_SQL, since, int(location), since)
+            rows = self._query(LOCATION_ORDERS_SQL, since, since, int(location), since, since)
         else:
-            rows = self._query(USER_ORDERS_SQL, since, user)
+            rows = self._query(USER_ORDERS_SQL, since, since, user)
         return [_order_from_row(row) for row in rows]
 
     def get_order(self, order_number: str) -> Order | None:
