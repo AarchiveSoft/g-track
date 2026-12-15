@@ -120,7 +120,11 @@
     <string name="scan_mail_assign_without">Assign without email</string>
     <string name="assign_mode_orders">Orders</string>
     <string name="assign_mode_galaxus">Galaxus parcel</string>
-    <string name="parcel_hint">Type the order numbers from the delivery notes in this parcel. Each one is checked right away.</string>
+    <string name="parcel_hint">Scan the delivery notes in this parcel, or type their order numbers. Each one is checked right away.</string>
+    <string name="parcel_scan">Scan delivery notes</string>
+    <string name="doc_scan_hint">Hold each delivery note or invoice flat in view, one after the other. The order number is added by itself.</string>
+    <string name="doc_scan_added">Added: %1$s</string>
+    <string name="doc_scan_done">Done</string>
     <string name="parcel_order_label">Order number</string>
     <string name="parcel_add">Add</string>
     <string name="parcel_checking">Checking…</string>

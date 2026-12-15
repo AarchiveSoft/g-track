@@ -19,11 +19,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.DocumentScanner
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -34,7 +35,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -42,8 +42,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -66,10 +64,15 @@ fun ParcelEditor(
     modifier: Modifier = Modifier,
 ) {
     var text by rememberSaveable(candidate.parsed.trackingNumber) { mutableStateOf("") }
-    val focus = remember { FocusRequester() }
-    // Ready to type as soon as the mode is switched on.
-    LaunchedEffect(Unit) { focus.requestFocus() }
+    var scanning by rememberSaveable { mutableStateOf(false) }
     val add = { if (onAdd(text)) text = "" }
+    if (scanning) {
+        DocumentScannerDialog(
+            known = candidate.parcel.map { it.orderNumber }.toSet(),
+            onNumber = onAdd,
+            onDone = { scanning = false },
+        )
+    }
 
     LazyColumn(
         modifier,
@@ -87,9 +90,7 @@ fun ParcelEditor(
                 OutlinedTextField(
                     value = text,
                     onValueChange = { value -> text = value.filter(Char::isDigit) },
-                    modifier = Modifier
-                        .weight(1f)
-                        .focusRequester(focus),
+                    modifier = Modifier.weight(1f),
                     singleLine = true,
                     label = { Text(stringResource(R.string.parcel_order_label)) },
                     // "Done" adds the number and keeps the keyboard open for the next one.
@@ -97,9 +98,16 @@ fun ParcelEditor(
                     keyboardActions = KeyboardActions(onDone = { add() }),
                 )
                 Spacer(Modifier.width(8.dp))
-                FilledIconButton(onClick = { add() }, enabled = text.isNotEmpty()) {
+                FilledTonalIconButton(onClick = { add() }, enabled = text.isNotEmpty()) {
                     Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.parcel_add))
                 }
+            }
+            Spacer(Modifier.height(10.dp))
+            // Scanning is the normal way; typing is for a document the camera can't read.
+            Button(onClick = { scanning = true }, modifier = Modifier.fillMaxWidth()) {
+                Icon(Icons.Filled.DocumentScanner, contentDescription = null)
+                Spacer(Modifier.width(8.dp))
+                Text(stringResource(R.string.parcel_scan))
             }
         }
         candidate.parcelError?.let { error ->

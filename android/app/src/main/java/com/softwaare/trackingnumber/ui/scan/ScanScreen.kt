@@ -9,6 +9,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.resolutionselector.ResolutionSelector
 import androidx.camera.core.resolutionselector.ResolutionStrategy
+import androidx.camera.core.ImageAnalysis
 import androidx.camera.view.CameraController
 import androidx.camera.view.LifecycleCameraController
 import androidx.camera.view.PreviewView
@@ -141,7 +142,7 @@ fun ScanScreen(
             .background(Color.Black)
     ) {
         if (hasCameraPermission) {
-            CameraPreview(onBarcodes = viewModel::onBarcodesDetected, torchOn = state.torchOn)
+            BarcodeCameraPreview(onBarcodes = viewModel::onBarcodesDetected, torchOn = state.torchOn)
             AimingFrame(Modifier.align(Alignment.Center))
         } else {
             Column(
@@ -232,13 +233,18 @@ fun ScanScreen(
 }
 
 @Composable
-private fun CameraPreview(onBarcodes: (List<Barcode>) -> Unit, torchOn: Boolean) {
+private fun BarcodeCameraPreview(onBarcodes: (List<Barcode>) -> Unit, torchOn: Boolean) {
+    val currentOnBarcodes by rememberUpdatedState(onBarcodes)
+    val analyzer = remember { BarcodeAnalyzer { currentOnBarcodes(it) } }
+    CameraPreview(analyzer, torchOn, onRelease = analyzer::close)
+}
+
+/** Full-size camera picture whose frames go to [analyzer]; [onRelease] when it is closed. */
+@Composable
+internal fun CameraPreview(analyzer: ImageAnalysis.Analyzer, torchOn: Boolean, onRelease: () -> Unit) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
-    val currentOnBarcodes by rememberUpdatedState(onBarcodes)
-
     val executor = remember { Executors.newSingleThreadExecutor() }
-    val analyzer = remember { BarcodeAnalyzer { currentOnBarcodes(it) } }
     val controller = remember {
         LifecycleCameraController(context).apply {
             setEnabledUseCases(CameraController.IMAGE_ANALYSIS)
@@ -259,7 +265,7 @@ private fun CameraPreview(onBarcodes: (List<Barcode>) -> Unit, torchOn: Boolean)
     DisposableEffect(Unit) {
         onDispose {
             controller.clearImageAnalysisAnalyzer()
-            analyzer.close()
+            onRelease()
             executor.shutdown()
         }
     }

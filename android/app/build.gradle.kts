@@ -65,6 +65,8 @@ dependencies {
     implementation(libs.androidx.camera.lifecycle)
     implementation(libs.androidx.camera.view)
     implementation(libs.mlkit.barcode.scanning)
+    // Reading order numbers off delivery notes and invoices (Latin model bundled, works offline)
+    implementation(libs.mlkit.text.recognition)
 
     // Local queue / history, background delivery, settings
     implementation(libs.androidx.room.runtime)

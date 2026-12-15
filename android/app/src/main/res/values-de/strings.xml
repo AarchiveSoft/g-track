@@ -110,7 +110,11 @@
     <string name="scan_mail_assign_without">Ohne Mail zuordnen</string>
     <string name="assign_mode_orders">Aufträge</string>
     <string name="assign_mode_galaxus">Galaxus-Paket</string>
-    <string name="parcel_hint">Auftragsnummern der Lieferscheine in diesem Paket eintippen. Jede wird sofort geprüft.</string>
+    <string name="parcel_hint">Lieferscheine in diesem Paket scannen oder ihre Auftragsnummern eintippen. Jede wird sofort geprüft.</string>
+    <string name="parcel_scan">Lieferscheine scannen</string>
+    <string name="doc_scan_hint">Lieferscheine oder Rechnungen nacheinander flach ins Bild halten. Die Auftragsnummer wird von selbst übernommen.</string>
+    <string name="doc_scan_added">Übernommen: %1$s</string>
+    <string name="doc_scan_done">Fertig</string>
     <string name="parcel_order_label">Auftragsnummer</string>
     <string name="parcel_add">Hinzufügen</string>
     <string name="parcel_checking">Wird geprüft…</string>
