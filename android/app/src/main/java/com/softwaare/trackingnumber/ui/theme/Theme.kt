@@ -11,18 +11,28 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 
+/** GraphicArt's company colour (#006B8D) and a lighter tone of it that reads on dark backgrounds. */
 private val Brand = Color(0xFF006B8D)
+private val BrandOnDark = Color(0xFF7DD0F0)
+private val OnBrandOnDark = Color(0xFF003547)
 
 @Composable
 fun TrackingTheme(content: @Composable () -> Unit) {
     val dark = isSystemInDarkTheme()
-    val colorScheme = when {
+    // Android 12+ tints the neutral tones from the wallpaper; the accent (buttons, progress, ticks)
+    // is always the company colour, so the app looks the same on every phone.
+    val base = when {
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
             val context = LocalContext.current
             if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         }
-        dark -> darkColorScheme(primary = Color(0xFF9A9A9C))
-        else -> lightColorScheme(primary = Brand)
+        dark -> darkColorScheme()
+        else -> lightColorScheme()
+    }
+    val colorScheme = if (dark) {
+        base.copy(primary = BrandOnDark, onPrimary = OnBrandOnDark)
+    } else {
+        base.copy(primary = Brand, onPrimary = Color.White)
     }
     MaterialTheme(colorScheme = colorScheme, content = content)
 }
