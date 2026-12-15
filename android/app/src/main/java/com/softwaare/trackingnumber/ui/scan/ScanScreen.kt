@@ -2,8 +2,6 @@ package com.softwaare.trackingnumber.ui.scan
 
 import android.Manifest
 import android.content.pm.PackageManager
-import android.media.AudioManager
-import android.media.ToneGenerator
 import android.util.Size
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -104,15 +102,12 @@ fun ScanScreen(
         }
     }
 
-    // ToneGenerator can fail to initialize on some devices; the beep is optional.
-    val toneGenerator =
-        remember { runCatching { ToneGenerator(AudioManager.STREAM_NOTIFICATION, 80) }.getOrNull() }
-    DisposableEffect(Unit) { onDispose { toneGenerator?.release() } }
+    val scanSound = rememberScanSound()
     // Beep once per new scan: keyed on the number, not the whole card (which changes on every tap),
     // and not when the list was opened from History.
     val beepFor = state.candidate?.takeIf { it.existingScanId == null }?.parsed?.trackingNumber
     LaunchedEffect(beepFor) {
-        if (beepFor != null) toneGenerator?.startTone(ToneGenerator.TONE_PROP_BEEP, 150)
+        if (beepFor != null) scanSound.play()
     }
 
     // Paired with a personal code: pick the order full screen. The camera is released meanwhile.

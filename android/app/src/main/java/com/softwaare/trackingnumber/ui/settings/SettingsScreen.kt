@@ -75,6 +75,12 @@ fun SettingsScreen(
             Section(stringResource(R.string.settings_connection))
             ConnectionCard(settings = settings, testing = busy, onTest = viewModel::testConnection)
 
+            // Kiosk phones: Android's Wi-Fi settings are out of reach, so the location joins here.
+            if (viewModel.isKioskPhone) {
+                Section(stringResource(R.string.wifi_section))
+                WifiSection()
+            }
+
             Section(stringResource(R.string.settings_general))
             // Local text state while typing; the ViewModel saves it shortly after typing stops.
             var deviceName by rememberSaveable { mutableStateOf(settings.deviceName) }

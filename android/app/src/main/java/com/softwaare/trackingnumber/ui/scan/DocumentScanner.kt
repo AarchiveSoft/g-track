@@ -1,7 +1,5 @@
 package com.softwaare.trackingnumber.ui.scan
 
-import android.media.AudioManager
-import android.media.ToneGenerator
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,7 +18,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -53,8 +50,7 @@ fun DocumentScannerDialog(known: Set<String>, onNumber: (String) -> Boolean, onD
     val currentKnown by rememberUpdatedState(known)
     val currentOnNumber by rememberUpdatedState(onNumber)
     val haptics = LocalHapticFeedback.current
-    val tone = remember { runCatching { ToneGenerator(AudioManager.STREAM_NOTIFICATION, 80) }.getOrNull() }
-    DisposableEffect(Unit) { onDispose { tone?.release() } }
+    val sound = rememberScanSound()
 
     val added = remember { mutableStateListOf<String>() }
     var torchOn by remember { mutableStateOf(false) }
@@ -64,7 +60,7 @@ fun DocumentScannerDialog(known: Set<String>, onNumber: (String) -> Boolean, onD
             if (number != null && number == previous && number !in currentKnown && number !in added) {
                 if (currentOnNumber(number)) {
                     added += number
-                    tone?.startTone(ToneGenerator.TONE_PROP_BEEP, 150)
+                    sound.play()
                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                 }
             }

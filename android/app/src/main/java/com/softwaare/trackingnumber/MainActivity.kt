@@ -25,6 +25,8 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.SystemBarStyle
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import com.softwaare.trackingnumber.ui.settings.WifiDialog
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsTopHeight
@@ -83,6 +85,10 @@ class MainActivity : ComponentActivity() {
                 val kioskPhone = remember { kiosk.isDeviceOwner }
                 val locked = kioskPhone && settings?.kioskEnabled == true
                 val scope = rememberCoroutineScope()
+                val kioskWifi = remember { container.kioskWifi }
+                val onWifi by kioskWifi.onWifi.collectAsStateWithLifecycle(initialValue = kioskWifi.isOnWifi())
+                var wifiDialog by rememberSaveable { mutableStateOf(false) }
+                if (wifiDialog) WifiDialog(onDismiss = { wifiDialog = false })
                 // Locked, the system draws the bar icons white whatever the app asks for (seen on
                 // Motorola), so they vanish on a light theme. Black bars keep them readable.
                 LaunchedEffect(locked) {
@@ -103,7 +109,10 @@ class MainActivity : ComponentActivity() {
                     topBar = {
                         val s = settings
                         if (locked) {
-                            Box(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).background(Color.Black))
+                            Column {
+                                Box(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).background(Color.Black))
+                                if (!onWifi) NoWifiBanner(onSetUp = { wifiDialog = true })
+                            }
                         }
                         if (kioskPhone && s != null && !s.kioskEnabled) {
                             MaintenanceBanner(
@@ -170,5 +179,25 @@ private fun MaintenanceBanner(canLock: Boolean, onLock: () -> Unit, onSetUp: () 
         TextButton(onClick = if (canLock) onLock else onSetUp) {
             Text(stringResource(if (canLock) R.string.kiosk_lock else R.string.kiosk_set_up))
         }
+    }
+}
+
+/** Kiosk phone without Wi-Fi: nothing reaches G-Track Desktop, and staff can't open Android's settings. */
+@Composable
+private fun NoWifiBanner(onSetUp: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.errorContainer)
+            .padding(start = 16.dp, end = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            stringResource(R.string.wifi_banner),
+            color = MaterialTheme.colorScheme.onErrorContainer,
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.weight(1f),
+        )
+        TextButton(onClick = onSetUp) { Text(stringResource(R.string.wifi_set_up)) }
     }
 }

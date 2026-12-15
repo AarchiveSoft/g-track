@@ -16,6 +16,7 @@ stand). Staff can't leave it; an admin can, with a PIN. This needs G-Track to be
   factory reset (that happened to both phones in December 2026). Check an APK with:
 
   ```powershell
+  cd "C:\Users\Hafner\Desktop\Aaron_C\Files_Software\G-Track\android\app\release"
   & "$env:USERPROFILE\.jdks\jbr-21.0.11\bin\java.exe" -Xmx64m -jar "$env:LOCALAPPDATA\Android\Sdk\build-tools\34.0.0\lib\apksigner.jar" verify --print-certs app-release.apk
   ```
 
@@ -134,6 +135,12 @@ $adb = "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe"
 7. **Switch kiosk mode on:** the red bar at the top says *Kiosk-Handy – PIN einrichten*. Tap
    *Einrichten* → *PIN festlegen und Kiosk-Modus einschalten*. Use 4–8 digits and **put the PIN in the
    password manager**: without it, only a factory reset unlocks the phone.
+   **Wi-Fi at the location:** G-Track has its own Wi-Fi setup (Settings → *WLAN* → *WLAN wählen*;
+   without Wi-Fi a red *Kein WLAN* bar with *Einrichten* appears). It works while locked, without the
+   PIN, so staff can join their network themselves (normal password Wi-Fi; not company Wi-Fi with a
+   personal login). For this, G-Track switches location on and grants itself the location permission:
+   Android only shows network names to such apps. The location's network must reach the server:
+   check by opening the server's address in a browser on a PC there.
 8. **Check:**
    - Settings → version at the bottom shows the release (e.g. 1.2.0).
    - Galaxus parcel: *Lieferscheine scannen* reads a delivery note.

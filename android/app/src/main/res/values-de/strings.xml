@@ -158,4 +158,23 @@
     <string name="kiosk_pin_wrong">Falsche PIN</string>
     <string name="kiosk_pin_wait">Zu viele falsche PINs – in %1$d s nochmals versuchen</string>
     <string name="kiosk_removed">Kiosk-Verwaltung entfernt</string>
+    <string name="wifi_section">WLAN</string>
+    <string name="wifi_current">Verbunden mit %1$s</string>
+    <string name="wifi_connected">Mit WLAN verbunden</string>
+    <string name="wifi_none">Kein WLAN verbunden</string>
+    <string name="wifi_choose">WLAN wählen</string>
+    <string name="wifi_title">WLAN wählen</string>
+    <string name="wifi_searching">Suche Netzwerke…</string>
+    <string name="wifi_none_found">Keine Netzwerke gefunden. Neu suchen oder eines eingeben.</string>
+    <string name="wifi_other">Anderes Netzwerk…</string>
+    <string name="wifi_name">Netzwerkname</string>
+    <string name="wifi_password">Passwort</string>
+    <string name="wifi_connect">Verbinden</string>
+    <string name="wifi_rescan">Neu suchen</string>
+    <string name="wifi_back">Zurück</string>
+    <string name="wifi_close">Schliessen</string>
+    <string name="wifi_failed">Keine Verbindung. Passwort prüfen und nochmals versuchen.</string>
+    <string name="wifi_unsupported">Dieses Netzwerk braucht eine persönliche Anmeldung (Firmen-WLAN) und kann hier nicht eingerichtet werden.</string>
+    <string name="wifi_banner">Kein WLAN: G-Track erreicht den Server nicht</string>
+    <string name="wifi_set_up">Einrichten</string>
 </resources>

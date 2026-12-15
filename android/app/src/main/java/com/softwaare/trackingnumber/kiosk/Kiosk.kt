@@ -59,6 +59,7 @@ class Kiosk(context: Context) {
                 DevicePolicyManager.PERMISSION_GRANT_STATE_GRANTED,
             )
             setHome(true)
+            allowWifiSetup()
             if (!isLocked()) activity.startLockTask()
             wakeRemoteSupport(activity)
         }.onFailure { Log.w(TAG, "Entering kiosk mode failed", it) }
@@ -83,6 +84,21 @@ class Kiosk(context: Context) {
             { runCatching { context.startActivity(back) }.onFailure { Log.w(TAG, "Back to G-Track failed", it) } },
             BACK_AFTER_MS,
         )
+    }
+
+    /**
+     * Lets G-Track list and join Wi-Fi networks (KioskWifi): Android only shows network names to an
+     * app with the location permission and with location switched on.
+     */
+    fun allowWifiSetup() {
+        if (!isDeviceOwner) return
+        runCatching {
+            dpm.setPermissionGrantState(
+                admin, context.packageName, Manifest.permission.ACCESS_FINE_LOCATION,
+                DevicePolicyManager.PERMISSION_GRANT_STATE_GRANTED,
+            )
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) dpm.setLocationEnabled(admin, true)
+        }.onFailure { Log.w(TAG, "Allowing Wi-Fi setup failed", it) }
     }
 
     /** Maintenance: the phone behaves normally again until kiosk mode is switched back on. */

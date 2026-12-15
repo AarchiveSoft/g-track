@@ -9,6 +9,12 @@
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Kiosk phones: join the location's Wi-Fi from inside G-Track (kiosk/KioskWifi.kt). Location is
+         only granted there, by the device owner; other phones never ask for it. -->
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <!-- Kiosk mode: find TeamViewer's packages to allow them next to G-Track (kiosk/Kiosk.kt). -->
     <uses-permission
         android:name="android.permission.QUERY_ALL_PACKAGES"
