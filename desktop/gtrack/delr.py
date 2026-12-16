@@ -250,9 +250,9 @@ class DelrQueue:
 
     # --- requests from the API ---------------------------------------------------------------
 
-    def request(self, order_number: str, tracking_number: str, actor: str) -> str:
+    def request(self, order_number: str, tracking_number: str, actor: str, customer_id: str | None = None) -> str:
         """A number was assigned. Queues a DELR if the order is Galaxus's; returns the record status
-        ("" = not a Galaxus order or DELR off)."""
+        ("" = not a Galaxus order or DELR off). `customer_id` from the order just read saves a query."""
         if not self.enabled:
             return ""
         key = (order_number, tracking_number)
@@ -261,12 +261,16 @@ class DelrQueue:
             existing = self._records.get(key)
             if existing and existing.status in ("pending", "sent", "written", "held"):
                 return existing.status
-        try:
-            info = self._repository.delr_info(order_number)
-            if info is not None and not self._is_galaxus(info):
+        if customer_id is not None:
+            if not self._is_galaxus_customer(customer_id):
                 return ""
-        except Exception as exc:  # decided when sending
-            log.warning("DELR check for order %s failed, deciding when sending: %s", order_number, exc)
+        else:
+            try:
+                info = self._repository.delr_info(order_number)
+                if info is not None and not self._is_galaxus(info):
+                    return ""
+            except Exception as exc:  # decided when sending
+                log.warning("DELR check for order %s failed, deciding when sending: %s", order_number, exc)
         stamp = now.isoformat(timespec="seconds")
         record = DelrRecord(order_number, tracking_number, actor, created_at=stamp,
                             send_at=(now + timedelta(minutes=self.config.delr_delay_minutes)).isoformat(timespec="seconds"),
@@ -410,7 +414,10 @@ class DelrQueue:
     # --- internals ---------------------------------------------------------------------------
 
     def _is_galaxus(self, info: DelrInfo) -> bool:
-        return info.customer_id in {str(c).strip() for c in self.config.galaxus_customer_ids}
+        return self._is_galaxus_customer(info.customer_id)
+
+    def _is_galaxus_customer(self, customer_id: str) -> bool:
+        return str(customer_id).strip() in {str(c).strip() for c in self.config.galaxus_customer_ids}
 
     def _validate(self, data: bytes) -> list[str]:
         return edi.check(self.config, data)

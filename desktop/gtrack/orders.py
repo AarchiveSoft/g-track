@@ -123,6 +123,9 @@ class AssignResult:
     dry_run: bool = False
     sql: str = ""
     params: list[str] = field(default_factory=list)
+    # The order as read before writing: the mail and DELR checks use it instead of querying again,
+    # so the phone gets its answer sooner. Not sent to the phone.
+    order: Order | None = field(default=None, repr=False, compare=False)
 
     def to_json(self) -> dict:
         return {"status": self.status, "orderNumber": self.order_number,
@@ -195,7 +198,7 @@ class OrderService:
         order = self._load(order_number, address_id)
         if contains_number(order.tracking, tracking_number):
             # The phone retried after a lost answer, or the number was already entered by hand.
-            return AssignResult("already", order.order_number, order.tracking_numbers)
+            return AssignResult("already", order.order_number, order.tracking_numbers, order=order)
         new_value = append_number(order.tracking, tracking_number)
         return self._write(order, new_value, f"assign {tracking_number}", actor)
 
@@ -204,7 +207,7 @@ class OrderService:
         order = self._load(order_number, address_id)
         new_value = remove_number(order.tracking, tracking_number)
         if new_value is None:
-            return AssignResult("not_assigned", order.order_number, order.tracking_numbers)
+            return AssignResult("not_assigned", order.order_number, order.tracking_numbers, order=order)
         return self._write(order, new_value, f"unassign {tracking_number}", actor)
 
     def check(self, items: list[tuple[str, str]]) -> dict[tuple[str, str], str]:
@@ -258,13 +261,14 @@ class OrderService:
                        f"  cell: {old_value!r} -> {new_value!r}")
             # Goes to the console and to gtrack.log.
             log.warning("%s", message)
-            return AssignResult("dry_run", order.order_number, new_numbers, dry_run=True, sql=sql, params=params)
+            return AssignResult("dry_run", order.order_number, new_numbers, dry_run=True, sql=sql, params=params,
+                                order=order)
 
         changed = self.repository.update_tracking(order.order_number, old_value, new_value)
         if changed != 1:
             raise ConcurrentChange("Auftrag wurde zwischenzeitlich geändert, bitte erneut versuchen")
         log.info("%s on order %s by %s: %r -> %r", action, order.order_number, actor or "?", old_value, new_value)
-        return AssignResult("ok", order.order_number, new_numbers)
+        return AssignResult("ok", order.order_number, new_numbers, order=order)
 
     @staticmethod
     def _since(days: int) -> date:

@@ -298,8 +298,10 @@ class MailQueue:
 
     # --- requests from the API ---------------------------------------------------------------
 
-    def request(self, order_number: str, tracking_number: str, actor: str, service_code: str = "") -> dict:
-        """The phone asked for an email for this number. Returns its mail status."""
+    def request(self, order_number: str, tracking_number: str, actor: str, service_code: str = "",
+                info: MailInfo | None = None) -> dict:
+        """The phone asked for an email for this number. Returns its mail status. `info` from the order
+        just read saves a database query (the language isn't needed for this check)."""
         if not self.enabled:
             return dict(NO_MAIL)
         key = (order_number, tracking_number)
@@ -312,7 +314,8 @@ class MailQueue:
         # again when sending; if the database is unreachable now, that check is all there is.
         reason = ""
         try:
-            info = self._repository.mail_info(order_number)
+            if info is None:
+                info = self._repository.mail_info(order_number)
             reason = skip_reason(tracking_number, info, service_code, self._classic_codes()) if info else "unknown_order"
         except Exception as exc:
             log.warning("Mail check for order %s failed, deciding when sending: %s", order_number, exc)

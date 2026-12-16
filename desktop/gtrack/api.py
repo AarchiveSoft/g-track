@@ -259,7 +259,8 @@ class Api:
                 self.delr.cancel(order_number, number)
             # Like the emails: with the database in test mode only a local DELR (files only) makes sense.
             elif result.status in ("ok", "already") or (result.dry_run and self.delr.target == "local"):
-                self.delr.request(order_number, number, actor)
+                self.delr.request(order_number, number, actor,
+                                  customer_id=str(result.order.address_id) if result.order else None)
 
         mail = dict(NO_MAIL)
         if self.mail:
@@ -267,7 +268,9 @@ class Api:
                 mail = self.mail.cancel(order_number, number)
             # In the database test mode nothing was written: only a mail test makes sense then.
             elif notify and (result.status in ("ok", "already") or (result.dry_run and self.mail.test_mode)):
-                mail = self.mail.request(order_number, number, actor, service_code)
+                order = result.order
+                info = MailInfo(order.delivery_email, order.customer_email, "", order.shipping) if order else None
+                mail = self.mail.request(order_number, number, actor, service_code, info=info)
             else:
                 mail = self.mail.status(order_number, number)
         return Response(200, {**result.to_json(), "mail": mail})
