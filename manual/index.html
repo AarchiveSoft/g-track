@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="utf-8">
+    <title>Interne Handbücher – GraphicArt</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="icon" type="image/png" href="/GraphicAutomator/assets/GraphicAutomator_icon.png">
+    <style>
+        :root {
+            --primary: #006c8c;
+            --primary-light: #f5f7fb;
+            --text-main: #222222;
+            --text-muted: #666666;
+            --bg: #ffffff;
+            --card-bg: #ffffff;
+            --border-radius: 12px;
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+            background: var(--bg);
+            color: var(--text-main);
+        }
+
+        .page {
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+
+        header {
+            border-bottom: 1px solid #e0e0e0;
+            background: var(--bg);
+        }
+
+        .header-inner {
+            max-width: 960px;
+            margin: 0 auto;
+            padding: 1.5rem 1rem;
+            display: flex;
+            align-items: center;
+            gap: 1rem;
+        }
+
+        .logo {
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+        }
+
+        .logo img {
+            max-height: 40px;
+            height: auto;
+            width: auto;
+            display: block;
+        }
+
+        .logo-title {
+            font-size: 1.3rem;
+            font-weight: 600;
+        }
+
+        main {
+            flex: 1;
+        }
+
+        .content {
+            max-width: 960px;
+            margin: 0 auto;
+            padding: 2rem 1rem 3rem;
+        }
+
+        h1 {
+            font-size: 1.8rem;
+            margin: 0 0 0.75rem;
+        }
+
+        p.lead {
+            margin: 0 0 2rem;
+            color: var(--text-muted);
+        }
+
+        .cards {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+            gap: 1.5rem;
+        }
+
+        .card {
+            background: var(--card-bg);
+            border-radius: var(--border-radius);
+            border: 1px solid #e0e0e0;
+            padding: 1.5rem 1.75rem;
+            text-decoration: none;
+            color: inherit;
+            transition: box-shadow 0.15s ease, transform 0.15s ease, border-color 0.15s ease;
+        }
+
+        .card:hover {
+            box-shadow: 0 8px 20px rgba(0,0,0,0.06);
+            transform: translateY(-2px);
+            border-color: var(--primary);
+        }
+
+        .card-tag {
+            display: inline-flex;
+            align-items: center;
+            padding: 0.15rem 0.55rem;
+            border-radius: 999px;
+            font-size: 0.75rem;
+            background: var(--primary-light);
+            color: var(--primary);
+            margin-bottom: 0.5rem;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+        }
+
+        .card-title {
+            font-size: 1.15rem;
+            font-weight: 600;
+            margin-bottom: 0.25rem;
+        }
+
+        .card-subtitle {
+            font-size: 0.95rem;
+            color: var(--text-muted);
+            margin-bottom: 0.75rem;
+        }
+
+        .card-meta {
+            font-size: 0.85rem;
+            color: var(--text-muted);
+        }
+
+        footer {
+            border-top: 1px solid #e0e0e0;
+            padding: 1rem 1rem 1.5rem;
+            font-size: 0.85rem;
+            color: var(--text-muted);
+        }
+
+        .footer-inner {
+            max-width: 960px;
+            margin: 0 auto;
+            text-align: center;
+        }
+
+        @media (prefers-color-scheme: dark) {
+            :root {
+                --bg: #111827;
+                --card-bg: #111827;
+                --text-main: #f9fafb;
+                --text-muted: #9ca3af;
+                --primary-light: rgba(59,130,246,0.15);
+            }
+            body {
+                background: var(--bg);
+            }
+            header, footer {
+                border-color: #1f2937;
+                background: #020617;
+            }
+            .card {
+                border-color: #1f2937;
+            }
+        }
+    </style>
+</head>
+<body>
+<div class="page">
+    <header>
+        <div class="header-inner">
+            <div class="logo">
+                <img src="/GraphicAutomator/assets/GraphicAutomator_icon.png" alt="GraphicArt">
+                <div class="logo-title">Interne Handbücher</div>
+            </div>
+        </div>
+    </header>
+
+    <main>
+        <div class="content">
+            <h1>Willkommen bei den internen Handbüchern</h1>
+            <p class="lead">
+                Hier findest du die Dokumentation zu internen Tools und Anwendungen von GraphicArt.
+            </p>
+
+            <div class="cards">
+                <!-- Bestehendes Handbuch -->
+                <a class="card" href="/GraphicAutomator/">
+                    <div class="card-tag">Verfügbar</div>
+                    <div class="card-title">GraphicAutomator</div>
+                    <div class="card-subtitle">Handbuch zur Promotion-Verwaltung im Online-Shop</div>
+                    <div class="card-meta">
+                        Version 1.2.x &middot; Deutsch<br>
+                        Enthält Installation, Task-Workflow, Datenformate, Fehlerbehandlung und Best Practices.
+                    </div>
+                </a>
+
+                <!-- NEU: Listenwichtel -->
+                <a class="card" href="/ListenWichtel/">
+                    <div class="card-tag">Neu</div>
+                    <div class="card-title">Listenwichtel</div>
+                    <div class="card-subtitle">Spezifikationen Assistent Dokumentation</div>
+                    <div class="card-meta">
+                        Version 2.3.2 &middot; Deutsch<br>
+                        Enthält Bedienung & Workflows, Funktionen im Detail, Konfiguration und Fehlerbehebung.
+                    </div>
+                </a>
+
+                <!-- NEU: G-Track -->
+                <a class="card" href="/G-Track/">
+                    <div class="card-tag">Neu</div>
+                    <div class="card-title">G-Track</div>
+                    <div class="card-subtitle">Sendungsnummern scannen und Aufträgen im A3 zuordnen</div>
+                    <div class="card-meta">
+                        Version 1.2.0 &middot; Deutsch<br>
+                        Enthält Logistik-Handy, Zuordnen, Galaxus-Pakete, Tracking-Mails, Korrekturen und Fehlerbehebung.
+                    </div>
+                </a>
+
+                <!-- Platzhalter für zukünftige manuals -->
+                <div class="card" style="opacity: 0.65; pointer-events: none;">
+                    <div class="card-tag">In Vorbereitung</div>
+                    <div class="card-title">Zukünftige Anwendungen</div>
+                    <div class="card-subtitle">Platzhalter für weitere interne Tools</div>
+                    <div class="card-meta">
+                        Sobald neue Tools produktiv sind, erscheinen ihre Handbücher hier.
+                    </div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <footer>
+        <div class="footer-inner">
+            © GraphicArt – Interne Dokumentation
+        </div>
+    </footer>
+</div>
+</body>
+</html>

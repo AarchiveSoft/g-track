@@ -1,0 +1,36 @@
+# G-Track web manual for manual.graphicart.ch/G-Track/ (same setup as the GraphicAutomator manual).
+# Build:  mkdocs build   → site/ ; upload the contents of site/ to public_html/manual/G-Track/
+site_name: G-Track Web-Manual
+site_url: https://manual.graphicart.ch/G-Track/
+site_dir: site
+
+theme:
+  name: material
+  language: de
+  logo: assets/GraphicArt_icon_white.png
+  favicon: assets/G-Track_icon.ico
+  features:
+    - navigation.sections
+    - navigation.instant
+    - search.suggest
+    - search.highlight
+
+extra_css:
+  - stylesheets/extra.css
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - md_in_html
+
+nav:
+  - Start: index.md
+  - 1. Überblick: 01_ueberblick.md
+  - 2. Das Logistik-Handy: 02_logistik_handy.md
+  - 3. Paket zuordnen: 03_paket_zuordnen.md
+  - 4. Galaxus-Paket: 04_galaxus_paket.md
+  - 5. Tracking-Mails: 05_tracking_mails.md
+  - 6. Verlauf und Korrekturen: 06_verlauf_und_korrekturen.md
+  - 7. WLAN einrichten: 07_wlan_einrichten.md
+  - 8. Fehlerbehebung: 08_fehlerbehebung.md
+  - 9. G-Track auf dem eigenen Handy: 09_eigenes_handy.md
