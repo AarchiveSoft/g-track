@@ -86,8 +86,9 @@ Bei Galaxus gehen oft mehrere Galaxus-Aufträge in **ein** Paket. Darum gibt es 
 ## 7. Verlauf und Fehler korrigieren (5 Min.)
 
 - [ ] Tab **Verlauf** zeigt alle Scans dieses Handys.
-- [ ] Falsch zugeordnet → Eintrag → **Rückgängig** → die Nummer wird im A3 wieder entfernt. Dann
-      neu zuordnen.
+- [ ] Falsch zugeordnet → Eintrag → **Rückgängig** → die Nummer wird im A3 wieder entfernt, und die
+      Tracking-Mail an den falschen Kunden wird gestoppt (sofern noch nicht verschickt, also vor 18:00).
+      Dann neu zuordnen.
 - [ ] **„Im ERP entfernt: Auftrag …“** = der Auftrag war im A3 offen und wurde danach gespeichert,
       dabei ist die Nummer verloren gegangen. Auftrag im A3 schliessen → **Erneut zuordnen**.
 - [ ] **„Bereits zugeordnet“ / „Bereits in Auftrag …“** = das Paket wurde schon einmal gescannt.
