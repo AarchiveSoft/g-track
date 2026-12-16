@@ -13,6 +13,7 @@ import androidx.camera.view.LifecycleCameraController
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,11 +23,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.FlashlightOff
 import androidx.compose.material.icons.filled.FlashlightOn
 import androidx.compose.material.icons.filled.Keyboard
+import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -58,6 +61,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -68,6 +73,7 @@ import com.softwaare.trackingnumber.scan.Carrier
 import com.softwaare.trackingnumber.ui.asString
 import com.softwaare.trackingnumber.ui.formatTimestamp
 import java.util.concurrent.Executors
+import kotlinx.coroutines.delay
 
 @Composable
 fun ScanScreen(
@@ -110,6 +116,20 @@ fun ScanScreen(
         if (beepFor != null) scanSound.play()
     }
 
+    // The camera pauses after CAMERA_IDLE_MS without a scan: running all day on the stand makes the phone
+    // hot. Any barcode seen, a new card, or coming back to the app counts as activity.
+    var cameraActive by remember { mutableStateOf(true) }
+    val lastActivity = remember { longArrayOf(System.currentTimeMillis()) }
+    fun touch() { lastActivity[0] = System.currentTimeMillis() }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { touch(); cameraActive = true }
+    LaunchedEffect(state.candidate, state.showManualEntry) { touch() }
+    LaunchedEffect(cameraActive) {
+        while (cameraActive) {
+            delay(10_000)
+            if (System.currentTimeMillis() - lastActivity[0] > CAMERA_IDLE_MS) cameraActive = false
+        }
+    }
+
     // Paired with a personal code: pick the order full screen. The camera is released meanwhile.
     state.candidate?.takeIf { it.orders != OrdersState.NotPaired }?.let { candidate ->
         AssignScreen(
@@ -136,9 +156,26 @@ fun ScanScreen(
             .fillMaxSize()
             .background(Color.Black)
     ) {
-        if (hasCameraPermission) {
-            BarcodeCameraPreview(onBarcodes = viewModel::onBarcodesDetected, torchOn = state.torchOn)
+        if (hasCameraPermission && cameraActive) {
+            BarcodeCameraPreview(
+                onBarcodes = { touch(); viewModel.onBarcodesDetected(it) },
+                torchOn = state.torchOn,
+            )
             AimingFrame(Modifier.align(Alignment.Center))
+        } else if (hasCameraPermission) {
+            Column(
+                Modifier
+                    .fillMaxSize()
+                    .clickable { touch(); cameraActive = true },
+                verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Icon(Icons.Filled.QrCodeScanner, contentDescription = null, tint = Color.White,
+                    modifier = Modifier.size(72.dp))
+                Spacer(Modifier.height(12.dp))
+                Text(stringResource(R.string.scan_camera_paused), color = Color.White,
+                    style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+            }
         } else {
             Column(
                 Modifier
@@ -387,3 +424,6 @@ private fun ManualEntryDialog(onSubmit: (String) -> Boolean, onDismiss: () -> Un
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.scan_cancel)) } },
     )
 }
+
+/** Camera pauses after this long without a scan (tap to resume). */
+private const val CAMERA_IDLE_MS = 2 * 60_000L

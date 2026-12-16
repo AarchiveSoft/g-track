@@ -24,6 +24,7 @@
     <string name="scan_camera_needed_prompt">Camera access is needed to scan labels.</string>
     <string name="scan_camera_permission_grant">Grant camera access</string>
     <string name="scan_toggle_flashlight">Toggle flashlight</string>
+    <string name="scan_camera_paused">Camera paused – tap to scan</string>
     <string name="scan_camera_instruction">Point the camera at the label barcode</string>
     <string name="scan_enter_number_manually">Enter number manually</string>
     <string name="scan_tracking_number_detected">Tracking number detected</string>

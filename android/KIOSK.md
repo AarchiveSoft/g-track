@@ -1,8 +1,8 @@
 # Kiosk phones (logistics Bern / Zürich)
 
 G-Track can lock a phone to itself: it is the only app and the home screen, it comes back after a
-reboot, there is no lock screen, and the screen stays on while charging (including the wireless
-stand). Staff can't leave it; an admin can, with a PIN. This needs G-Track to be the phone's
+reboot, and there is no lock screen: the screen turns off after 30 minutes, and the power button
+goes straight back to G-Track. Staff can't leave it; an admin can, with a PIN. This needs G-Track to be the phone's
 **device owner**, which can only be set on a freshly set-up phone. The code is in
 `app/src/main/java/com/softwaare/trackingnumber/kiosk/`.
 
@@ -135,6 +135,10 @@ $adb = "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe"
 7. **Switch kiosk mode on:** the red bar at the top says *Kiosk-Handy – PIN einrichten*. Tap
    *Einrichten* → *PIN festlegen und Kiosk-Modus einschalten*. Use 4–8 digits and **put the PIN in the
    password manager**: without it, only a factory reset unlocks the phone.
+   **Charging protection:** before locking (or later in maintenance), switch on Motorola's
+   *Einstellungen → Akku → Ladeschutz* (may be called *Akkuzustand* / *Charging protection*), the
+   permanent variant, not "adaptive". The phone then stops at 80 % on the stand instead of sitting at
+   100 %, which keeps it cooler and the battery healthy. An app can't control charging itself.
    **Wi-Fi at the location:** G-Track has its own Wi-Fi setup (Settings → *WLAN* → *WLAN wählen*;
    without Wi-Fi a red *Kein WLAN* bar with *Einrichten* appears). It works while locked, without the
    PIN, so staff can join their network themselves (normal password Wi-Fi; not company Wi-Fi with a
@@ -146,7 +150,10 @@ $adb = "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe"
    - Galaxus parcel: *Lieferscheine scannen* reads a delivery note.
    - Home and Recents do nothing; Back only goes back to the scan tab.
    - Restart the phone (hold power): it comes back straight into G-Track, with no lock screen.
-   - On the stand the screen stays on.
+   - The screen turns off after 30 minutes; the power button brings back G-Track without a lock
+     screen. After 2 minutes without a scan the camera pauses (*Kamera pausiert – tippen zum
+     Scannen*); this keeps the phone from getting hot on the stand.
+   - Charging protection is on: on the stand the battery stays at about 80 %.
    - Volume keys do nothing; the scan sound plays at full notification volume (set when locking,
      also out of silent mode). In maintenance the volume can be changed again.
    - **A TeamViewer session works while it's locked**, also right after a restart: you see

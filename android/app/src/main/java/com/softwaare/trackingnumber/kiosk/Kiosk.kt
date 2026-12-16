@@ -55,7 +55,12 @@ class Kiosk(context: Context) {
             }
             dpm.setKeyguardDisabled(admin, true) // only works without a screen lock (PIN/pattern)
             dpm.setStatusBarDisabled(admin, true)
-            dpm.setGlobalSetting(admin, Settings.Global.STAY_ON_WHILE_PLUGGED_IN, STAY_ON_ANY_CHARGER)
+            // Screen off after 30 minutes, also on the stand: a screen (and camera) on all night made the
+            // phone hot. No lock screen in kiosk mode, so the power button goes straight back to G-Track.
+            dpm.setGlobalSetting(admin, Settings.Global.STAY_ON_WHILE_PLUGGED_IN, "0")
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                dpm.setSystemSetting(admin, Settings.System.SCREEN_OFF_TIMEOUT, SCREEN_OFF_MS)
+            }
             dpm.setPermissionGrantState(
                 admin, context.packageName, Manifest.permission.CAMERA,
                 DevicePolicyManager.PERMISSION_GRANT_STATE_GRANTED,
@@ -179,7 +184,6 @@ class Kiosk(context: Context) {
         private const val PREFS = "kiosk"
         private const val KEY_WOKEN_BOOT = "teamviewer_woken_boot"
         private const val BACK_AFTER_MS = 3_000L
-        /** BatteryManager.BATTERY_PLUGGED_AC | _USB | _WIRELESS: the magnetic stand charges wirelessly. */
-        private const val STAY_ON_ANY_CHARGER = "7"
+        private const val SCREEN_OFF_MS = "1800000" // 30 minutes
     }
 }

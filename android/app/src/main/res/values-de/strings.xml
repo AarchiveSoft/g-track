@@ -17,6 +17,7 @@
     <string name="scan_camera_needed_prompt">Zum Scannen von Etiketten wird Zugriff auf die Kamera benötigt.</string>
     <string name="scan_camera_permission_grant">Kamerazugriff erlauben</string>
     <string name="scan_toggle_flashlight">Taschenlampe ein/aus</string>
+    <string name="scan_camera_paused">Kamera pausiert – tippen zum Scannen</string>
     <string name="scan_camera_instruction">Kamera auf den Barcode des Etiketts richten</string>
     <string name="scan_enter_number_manually">Nummer manuell eingeben</string>
     <string name="scan_tracking_number_detected">Sendungsnummer erkannt</string>
