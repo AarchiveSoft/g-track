@@ -220,9 +220,12 @@ def _date(value) -> date | None:
 
 
 # SQL Anywhere error -210: "User 'org' has the row in 'do_stamm' locked" (German: "Benutzer 'org' hat die
-# Zeile ... gesperrt"). Happens when the order is open in the ERP: after blocking_timeout (5 s) the
-# statement gives up. Seen 2026-11-13; the phone used to say "Datenbank nicht erreichbar".
+# Zeile ... gesperrt"). Happens when the order is open in the ERP: after blocking_timeout the
+# statement gives up. Keep it well under the phone's 5 s read timeout: an assignment can wait twice
+# (read the order, then update it), and a phone that times out first only says "Server nicht
+# verfügbar" instead of who has the order open (seen 2026-12-16 with a 5 s blocking_timeout). Seen 2026-11-13; the phone used to say "Datenbank nicht erreichbar".
 _ROW_LOCKED = "(-210)"
+BLOCKING_TIMEOUT_MS = 1500
 # The ERP user who has the order open. str() of a pyodbc error also quotes the SQLSTATE ('40001'), so
 # match the user by the word in front of it (German or English driver messages).
 _LOCKED_BY = re.compile(r"(?:Benutzer|User) '([^']+)'", re.IGNORECASE)
@@ -279,7 +282,7 @@ class SqlAnywhereOrderRepository:
         connection = pyodbc.connect(self.connection_string, timeout=self.timeout_s, autocommit=False)
         try:
             # Don't hang if the ERP holds a lock on the row; fail after 5 s instead.
-            connection.execute("SET TEMPORARY OPTION blocking_timeout = '5000'")
+            connection.execute(f"SET TEMPORARY OPTION blocking_timeout = '{BLOCKING_TIMEOUT_MS}'")
         except pyodbc.Error as exc:
             log.debug("blocking_timeout not set: %s", exc)
         return connection
