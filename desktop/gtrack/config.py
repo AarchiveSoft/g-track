@@ -105,6 +105,19 @@ class Config:
     # New orders are announced in the window, and by email to these addresses ("a@x.ch, b@x.ch").
     ordp_notify_email: str = ""
 
+    # Orders entered in A3 by the A3 robot on VFS-01 (gtrack/a3entry.py, robot/). When on, new orders
+    # go to the robot instead of the "please enter" email; the result goes to ordp_notify_email.
+    a3_entry_enabled: bool = False
+    # The robot's secret (header X-Auth-Token for /robot/...). Generated when the entry is switched on.
+    a3_robot_token: str = ""
+    # Windows user the robot runs as; A3 stores it as "last saved by" (finds half-finished orders).
+    a3_robot_user: str = "gtrack.a3"
+    # A3 address the orders are entered for: a1_adress_id of customer no. 35902 Digitec Galaxus AG
+    # (its stored delivery address is the warehouse, its discount gives the prices).
+    a3_entry_address_id: str = "26864"
+    a3_entry_shipping: str = "DPD"
+    a3_entry_note: str = "Auftrag per G-Track erfasst"
+
     # Invoices (INVO): every A3 invoice of a Galaxus order is sent invo_delay_minutes after it
     # appears (corrections in A3 until then are picked up). Off until set up.
     invo_enabled: bool = False

@@ -1,0 +1,152 @@
+{
+ "id": "test-1",
+ "orderId": "999000001",
+ "url": "a3://adress/edit/26864",
+ "windowTitle": "Adresse",
+ "steps": [
+  {
+   "keys": "{F6}",
+   "pause": 300,
+   "label": "Neuer Auftrag",
+   "save": false
+  },
+  {
+   "keys": "{ENTER}",
+   "pause": 100,
+   "label": "Ja, Ittigen",
+   "save": false
+  },
+  {
+   "keys": "17122026",
+   "pause": 100,
+   "label": "Bestelldatum (TTMMJJJJ)",
+   "save": false
+  },
+  {
+   "keys": "{ENTER}",
+   "pause": 100,
+   "label": "Lieferdatum (A3-Vorgabe)",
+   "save": false
+  },
+  {
+   "keys": "DPD{ENTER}",
+   "pause": 100,
+   "label": "Versandart",
+   "save": false
+  },
+  {
+   "keys": "0{ENTER}",
+   "pause": 100,
+   "label": "Porto",
+   "save": false
+  },
+  {
+   "keys": "999000001{ENTER}",
+   "pause": 100,
+   "label": "Referenz = Galaxus-Bestellnr.",
+   "save": false
+  },
+  {
+   "keys": "{ENTER}",
+   "pause": 100,
+   "label": "Bemerkung",
+   "save": false
+  },
+  {
+   "keys": "{ENTER}",
+   "pause": 100,
+   "label": "Zahlungsfrist (A3-Vorgabe)",
+   "save": false
+  },
+  {
+   "keys": "a{ENTER}",
+   "pause": 100,
+   "label": "Auftragsbestätigung",
+   "save": false
+  },
+  {
+   "keys": "Auftrag per G-Track erfasst{ENTER}",
+   "pause": 100,
+   "label": "Bemerkung intern",
+   "save": false
+  },
+  {
+   "keys": "",
+   "pause": 2000,
+   "label": "Positionen",
+   "save": false
+  },
+  {
+   "keys": "K6389{ENTER}",
+   "pause": 100,
+   "label": "Artikel K6389",
+   "save": false
+  },
+  {
+   "keys": "1{ENTER}{ENTER}",
+   "pause": 100,
+   "label": "Anzahl",
+   "save": false
+  },
+  {
+   "keys": "",
+   "pause": 500,
+   "label": "",
+   "save": false
+  },
+  {
+   "keys": "{ENTER}",
+   "pause": 1000,
+   "label": "weiter zu Rabatt",
+   "save": false
+  },
+  {
+   "keys": "{ENTER}",
+   "pause": 100,
+   "label": "Rabatt (A3-Wert behalten), neue Zeile",
+   "save": false
+  },
+  {
+   "keys": "K4132{ENTER}",
+   "pause": 100,
+   "label": "Artikel K4132",
+   "save": false
+  },
+  {
+   "keys": "2{ENTER}{ENTER}",
+   "pause": 100,
+   "label": "Anzahl",
+   "save": false
+  },
+  {
+   "keys": "",
+   "pause": 500,
+   "label": "",
+   "save": false
+  },
+  {
+   "keys": "{ENTER}",
+   "pause": 1000,
+   "label": "weiter zu Rabatt",
+   "save": false
+  },
+  {
+   "keys": "{ENTER}",
+   "pause": 100,
+   "label": "Rabatt (A3-Wert behalten), neue Zeile",
+   "save": false
+  },
+  {
+   "keys": "^s",
+   "pause": 3000,
+   "label": "Speichern",
+   "save": true
+  },
+  {
+   "keys": "^w",
+   "pause": 1500,
+   "label": "Auftrag schliessen",
+   "save": true
+  }
+ ]
+}

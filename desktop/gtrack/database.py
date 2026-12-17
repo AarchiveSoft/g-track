@@ -9,6 +9,7 @@ from contextlib import contextmanager
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 
+from .a3entry import EnteredLine, EnteredOrder
 from .delr import DelrAddress, DelrInfo, DelrItem
 from .invo import InvoInfo, InvoItem
 from .mail import MailInfo
@@ -195,6 +196,41 @@ ADDRESS_SQL = """
 SELECT a.a1_name, a.a1_vorname, a.a1_strasse, a.a1_plz, a.a1_ort, a.a1_land_iso
 FROM adresse a
 WHERE a.a1_adressnummer = ?
+"""
+
+# A3 entry (gtrack/a3entry.py). Checked on the real data (2026-12-17): a new order ("a") has its lines
+# only in auftrag_detail (art_proto gets them on delivery), joined by do_stamm.d1o1_id; o1_anzahl is
+# the quantity, o1_preis the list price, o1_positionsrabatt the customer discount in percent. Text lines
+# have no article number. Stock and article check as in Alex's GambioToA3.ps1 (stock place 1 = Ittigen).
+ENTRY_STOCK_SQL = """
+SELECT a.r1_artikelnummer,
+       COALESCE((SELECT SUM(lb.lb1_bestand) FROM lager_bestand lb
+                 WHERE lb.lb1_lager_platz_id = 1 AND lb.lb1_lager_status = 'l'
+                   AND lb.lb1_artikel_id = a.r1_artikel_id), 0)
+FROM artikel a
+WHERE a.r1_gesperrt = 'n' AND a.r1_artikelnummer IN ({})
+"""
+
+ENTRY_BY_REFERENCE_SQL = """
+SELECT o1_ordernummer FROM do_stamm WHERE o1_referenz = ? AND d1o1_adress_id = ? ORDER BY o1_ordernummer
+"""
+
+ENTRY_BY_USER_SQL = """
+SELECT o1_ordernummer FROM do_stamm
+WHERE LOWER(o1_user_name_last_update) = ? AND d1o1_erfassungsdatum >= ?
+ORDER BY o1_ordernummer
+"""
+
+ENTRY_ORDER_SQL = """
+SELECT o1_status, d1o1_adress_id, o1_referenz, o2_lieferadresse_5, o3_lieferadresse_7, d1o1_id
+FROM do_stamm WHERE o1_ordernummer = ?
+"""
+
+ENTRY_LINES_SQL = """
+SELECT o1_artikelnummer, o1_anzahl, o2_rueckstand, o1_preis, o1_positionsrabatt
+FROM auftrag_detail
+WHERE o1_ordernummer = ? AND o1_artikelnummer IS NOT NULL AND COALESCE(o2_versandkostenartikel, 'n') <> 'j'
+ORDER BY o1_id
 """
 
 TRACKING_WIDTH_SQL = """
@@ -434,6 +470,43 @@ class SqlAnywhereOrderRepository:
     def update_statement(self) -> str:
         return UPDATE_TRACKING_SQL
 
+    # --- A3 entry ----------------------------------------------------------------------------
+
+    def entry_stock(self, articles: list[str]) -> dict[str, Decimal]:
+        if not articles:
+            return {}
+        rows = self._query(ENTRY_STOCK_SQL.format(", ".join("?" * len(articles))), *articles)
+        return {_text(r[0]): Decimal(str(r[1] or 0)) for r in rows}
+
+    def entry_orders_with_reference(self, reference: str, customer_id: str) -> list[str]:
+        if not str(customer_id).isdigit():
+            return []
+        return [str(r[0]) for r in self._query(ENTRY_BY_REFERENCE_SQL, reference, int(customer_id))]
+
+    def entry_orders_saved_by(self, user: str, since: datetime) -> list[str]:
+        return [str(r[0]) for r in self._query(ENTRY_BY_USER_SQL, user.lower(), since)]
+
+    def entered_order(self, order_number: str) -> EnteredOrder | None:
+        if not str(order_number).isdigit():
+            return None
+        connection = self._connect()
+        try:
+            head = connection.execute(ENTRY_ORDER_SQL, int(order_number)).fetchone()
+            if head is None:
+                return None
+            lines = connection.execute(ENTRY_LINES_SQL, head[5]).fetchall()
+        finally:
+            connection.close()
+
+        def dec(value) -> Decimal | None:
+            return None if value is None else Decimal(str(value))
+
+        return EnteredOrder(
+            order_number=str(order_number), status=_text(head[0]), customer_id=_text(head[1]),
+            reference=_text(head[2]), delivery_zip=_text(head[3]), delivery_city=_text(head[4]),
+            lines=tuple(EnteredLine(_text(r[0]), dec(r[1]) or Decimal(0), dec(r[2]) or Decimal(0), dec(r[3]),
+                                    dec(r[4])) for r in lines))
+
 
 class DemoOrderRepository:
     """Made-up orders for trying the app without database access (no db_connection configured)."""
@@ -525,3 +598,16 @@ class DemoOrderRepository:
 
     def update_statement(self) -> str:
         return UPDATE_TRACKING_SQL
+
+    # A3 entry: the demo has no A3, so nothing exists and every article is missing.
+    def entry_stock(self, articles: list[str]) -> dict[str, Decimal]:
+        return {}
+
+    def entry_orders_with_reference(self, reference: str, customer_id: str) -> list[str]:
+        return []
+
+    def entry_orders_saved_by(self, user: str, since: datetime) -> list[str]:
+        return []
+
+    def entered_order(self, order_number: str):
+        return None

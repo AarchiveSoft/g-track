@@ -5,7 +5,8 @@ ordp_poll_minutes the inbox:
 1. downloads each new file, keeps it in galaxus/ordp/ and remembers the order (galaxus_orders.json),
 2. deletes it on the server (Galaxus wants that once it is imported) – only after step 1 is saved,
 3. announces the order in the window and by email (ordp_notify_email), so it gets entered in A3 with
-   the Galaxus order number in the Referenz field,
+   the Galaxus order number in the Referenz field – or, with a3_entry_enabled, hands it to the A3
+   robot (gtrack/a3entry.py), which enters it and sends the email with the result instead,
 4. confirms it with a header-only ORDR (= everything as ordered), checked against the schema.
 
 The same order ID arriving again is archived but neither announced nor confirmed twice. In "local"
@@ -284,6 +285,15 @@ class Sender(Protocol):
     def send(self, message: EmailMessage) -> dict: ...
 
 
+class EntryHandover(Protocol):
+    """The A3 entry queue (gtrack/a3entry.py)."""
+
+    @property
+    def enabled(self) -> bool: ...
+
+    def add(self, order_id: str, file_name: str) -> None: ...
+
+
 class Inbox(Protocol):
     """Where Galaxus's files come from."""
 
@@ -358,7 +368,7 @@ class OrderInbox:
 
     def __init__(self, config: Config, uploader: edi.Uploader, path: Path, folder: Path,
                  sftp_inbox: Inbox, local_inbox: Inbox | None = None, sender: Sender | None = None,
-                 on_event: Callable[[str], None] = lambda text: None,
+                 entry: EntryHandover | None = None, on_event: Callable[[str], None] = lambda text: None,
                  clock: Callable[[], datetime] = datetime.now) -> None:
         self.config = config
         self._uploader = uploader
@@ -367,6 +377,7 @@ class OrderInbox:
         self._sftp_inbox = sftp_inbox
         self._local_inbox = local_inbox or LocalInbox(folder / "inbox")
         self._sender = sender
+        self._entry = entry
         self._on_event = on_event
         self._clock = clock
         self._lock = threading.Lock()
@@ -486,6 +497,11 @@ class OrderInbox:
 
     def _announce(self, order: GalaxusOrder, record: OrderRecord) -> None:
         extra = " (Papier-Lieferschein verlangt)" if order.delivery_note_required else ""
+        if self._entry is not None and self._entry.enabled:
+            self._entry.add(order.order_id, record.file_name)
+            self._on_event(f"Galaxus: neue Bestellung {order.order_id}, {len(order.items)} Position(en){extra} – "
+                           f"wird vom A3-Roboter erfasst.")
+            return
         self._on_event(f"Galaxus: neue Bestellung {order.order_id}, {len(order.items)} Position(en){extra} – "
                        f"in A3 erfassen mit Referenz {order.order_id}.")
         recipients = split_addresses(self.config.ordp_notify_email)

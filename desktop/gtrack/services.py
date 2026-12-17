@@ -9,7 +9,8 @@ from pathlib import Path
 from typing import Callable
 
 from .api import Api, ApiEvents
-from .config import Config, ConfigUnreadable, config_file, load_config, save_fields
+from .a3entry import EntryQueue
+from .config import Config, ConfigUnreadable, config_file, load_config, new_token, save_fields
 from . import edi
 from .delr import DelrQueue
 from .galaxus import GalaxusParcels
@@ -34,6 +35,7 @@ class Services:
     mail: MailQueue
     delr: DelrQueue
     ordp: OrderInbox
+    entry: EntryQueue
     invo: InvoQueue
     api: Api
     server: ReceiverServer
@@ -65,17 +67,28 @@ def build_services(events: ApiEvents, default_host: Callable[[], str]) -> Servic
     sftp = edi.SftpClient(c)
     delr = DelrQueue(c, repository, sftp, config_file().with_name("delr_queue.json"), edi.galaxus_dir(c) / "delr",
                      on_event=events.order_changed)
-    # Incoming Galaxus orders: announced in the window and by email, confirmed at once.
+    # Galaxus orders typed into A3 by the robot on VFS-01; it needs its own token.
+    if c.a3_entry_enabled and not c.a3_robot_token:
+        c.a3_robot_token = new_token()
+        try:
+            save_fields(c, "a3_robot_token")
+        except ConfigUnreadable as exc:
+            log.error("Robot token NOT saved, config.json is broken: %s", exc)
+    entry = EntryQueue(c, repository, config_file().with_name("a3_entry.json"), edi.galaxus_dir(c) / "ordp",
+                       sender=SmtpSender(c), on_event=events.order_changed)
+    # Incoming Galaxus orders: announced in the window and by email (or handed to the robot),
+    # confirmed at once.
     ordp = OrderInbox(c, sftp, config_file().with_name("galaxus_orders.json"), edi.galaxus_dir(c),
-                      sftp_inbox=SftpInbox(c, sftp), sender=SmtpSender(c), on_event=events.order_changed)
+                      sftp_inbox=SftpInbox(c, sftp), sender=SmtpSender(c), entry=entry,
+                      on_event=events.order_changed)
     # Galaxus invoices from A3; the received order adds Galaxus's line numbers.
     invo = InvoQueue(c, repository, sftp, config_file().with_name("invo_queue.json"), edi.galaxus_dir(c) / "invo",
                      find_order=lambda order_id: archived_order(edi.galaxus_dir(c) / "ordp", order_id),
                      on_event=events.order_changed)
     # The Api reads config.token on every request, so token changes apply at once.
     api = Api(c, store, orders, users, events, default_host=default_host, watchdog=watchdog, mail=mail,
-              delr=delr, galaxus=GalaxusParcels(orders, repository, c.galaxus_customer_ids, delr))
-    return Services(c, store, orders, users, watchdog, mail, delr, ordp, invo, api, ReceiverServer(api))
+              delr=delr, galaxus=GalaxusParcels(orders, repository, c.galaxus_customer_ids, delr), entry=entry)
+    return Services(c, store, orders, users, watchdog, mail, delr, ordp, entry, invo, api, ReceiverServer(api))
 
 
 def lost_message(order_number: str, tracking_number: str, actor: str) -> str:

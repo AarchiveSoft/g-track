@@ -19,6 +19,10 @@ Endpoints (all except the web page need the header X-Auth-Token):
     /ping and /orders also say "galaxus": "always", "optional" or "" for the token's person.
     GET  /users                        people and locations for a selection list
     GET  /  and  /pair?user= | ?location=   internal pairing page (no token; company network only)
+
+A3 robot (gtrack/a3entry.py), with its own token (a3_robot_token), only while the A3 entry is on:
+    GET  /robot/job                    → {"job": {...} | null, "pollSeconds"}: the next order to type
+    POST /robot/result                 {"id", "ok", "message"}: typed and saved, or why not
 """
 
 from __future__ import annotations
@@ -32,6 +36,7 @@ from typing import Any, Callable, Protocol
 
 from .carriers import CARRIERS, detect_carrier
 from .config import Config
+from .a3entry import ROBOT_POLL_S, EntryQueue
 from .delr import DelrQueue
 from .galaxus import GalaxusParcels
 from .mail import NO_MAIL, MailInfo, MailQueue
@@ -88,7 +93,8 @@ class Api:
     def __init__(self, config: Config, store: ScanStore, orders: OrderService, users: UserDirectory,
                  events: ApiEvents, default_host: Callable[[], str],
                  watchdog: AssignmentWatchdog | None = None, mail: MailQueue | None = None,
-                 delr: DelrQueue | None = None, galaxus: GalaxusParcels | None = None) -> None:
+                 delr: DelrQueue | None = None, galaxus: GalaxusParcels | None = None,
+                 entry: EntryQueue | None = None) -> None:
         self.config = config
         self.store = store
         self.orders = orders
@@ -99,6 +105,7 @@ class Api:
         self.mail = mail
         self.delr = delr
         self.galaxus = galaxus
+        self.entry = entry
 
     # --- entry point ------------------------------------------------------------------------
 
@@ -108,6 +115,9 @@ class Api:
             if not self.config.web_page:
                 return _error(404, "Unknown endpoint")
             return self._web(path, query, host_header)
+
+        if path.startswith("/robot/"):
+            return self._robot(method, path, token, body, client)
 
         principal = self.authenticate(token)
         if principal is None:
@@ -128,6 +138,25 @@ class Api:
         }
         route = routes.get((method, path))
         return route() if route else _error(404, "Unknown endpoint")
+
+    def _robot(self, method: str, path: str, token: str, body: bytes | None, client: str) -> Response:
+        secret = self.config.a3_robot_token
+        if not (self.entry and self.config.a3_entry_enabled and secret and token
+                and hmac.compare_digest(token.encode(), secret.encode())):
+            log.info("Rejected robot request from %s", client)
+            return _error(401, "Invalid token")
+        if (method, path) == ("GET", "/robot/job"):
+            return Response(200, {"status": "ok", "job": self.entry.take(), "pollSeconds": ROBOT_POLL_S})
+        if (method, path) == ("POST", "/robot/result"):
+            try:
+                payload = _json(body)
+            except InvalidScan as exc:
+                return _error(400, str(exc))
+            job_id = str(payload.get("id") or "")
+            if not self.entry.report(job_id, bool(payload.get("ok")), str(payload.get("message") or "")):
+                return _error(409, "Unknown or finished job")
+            return Response(200, {"status": "ok"})
+        return _error(404, "Unknown endpoint")
 
     def authenticate(self, token: str) -> Principal | None:
         if token and hmac.compare_digest(token.encode(), self.config.token.encode()):

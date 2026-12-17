@@ -20,6 +20,7 @@ from .delr import describe as delr_mode
 from .mail import describe as mail_mode
 from .invo import describe as invo_mode
 from .ordp import describe as ordp_mode
+from .a3entry import describe as entry_mode
 from .main_window import MainWindow, copy_to_clipboard
 from .pairing import computer_name, local_ipv4_addresses, pairing_uri
 from .receiver import QtApiEvents
@@ -50,6 +51,7 @@ class GTrackApp(QObject):
         self.mail = services.mail
         self.delr = services.delr
         self.ordp = services.ordp
+        self.entry = services.entry
         self.invo = services.invo
         self.api = services.api
         self.server = services.server
@@ -76,6 +78,7 @@ class GTrackApp(QObject):
         self.mail.start()
         self.delr.start()
         self.ordp.start()
+        self.entry.start()
         self.invo.start()
         self.tray.show()
         if not start_minimized:
@@ -244,6 +247,7 @@ class GTrackApp(QObject):
         self.mail.stop()
         self.delr.stop()
         self.ordp.stop()
+        self.entry.stop()
         self.invo.stop()
         self.server.stop()
         self.tray.hide()
@@ -271,7 +275,7 @@ class GTrackApp(QObject):
     def _show_db_mode(self) -> None:
         text, status = db_mode(self.config, self.orders.dry_run)
         self.window.set_db_mode(f"{text} · {mail_mode(self.config)} · {delr_mode(self.config)} · {ordp_mode(self.config)} · "
-                                f"{invo_mode(self.config)}", status)
+                                f"{entry_mode(self.config)} · {invo_mode(self.config)}", status)
 
     def _refresh_settings(self) -> None:
         c = self.config

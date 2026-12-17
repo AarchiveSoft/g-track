@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ORDER xmlns="http://www.opentrans.org/XMLSchema/2.1" xmlns:bmecat="http://www.bmecat.org/bmecat/2005"
+       version="2.1" type="standard">
+  <ORDER_HEADER>
+    <ORDER_INFO>
+      <ORDER_ID>999000001</ORDER_ID>
+      <ORDER_DATE>2026-12-17T08:00:00</ORDER_DATE>
+      <bmecat:LANGUAGE>ger</bmecat:LANGUAGE>
+      <PARTIES>
+        <PARTY>
+          <bmecat:PARTY_ID type="buyer_specific">1001</bmecat:PARTY_ID>
+          <PARTY_ROLE>buyer</PARTY_ROLE>
+          <ADDRESS>
+            <bmecat:NAME>Digitec Galaxus AG</bmecat:NAME>
+            <bmecat:STREET>Pfingstweidstrasse 60b</bmecat:STREET>
+            <bmecat:ZIP>8005</bmecat:ZIP>
+            <bmecat:CITY>Zürich</bmecat:CITY>
+            <bmecat:COUNTRY_CODED>CH</bmecat:COUNTRY_CODED>
+          </ADDRESS>
+        </PARTY>
+        <PARTY>
+          <bmecat:PARTY_ID type="supplier_specific">611005</bmecat:PARTY_ID>
+          <PARTY_ROLE>supplier</PARTY_ROLE>
+        </PARTY>
+        <PARTY>
+          <bmecat:PARTY_ID type="buyer_specific">2002</bmecat:PARTY_ID>
+          <PARTY_ROLE>delivery</PARTY_ROLE>
+          <ADDRESS>
+            <bmecat:NAME>Digitec Galaxus AG</bmecat:NAME>
+            <bmecat:NAME2>Receiving Wohlen</bmecat:NAME2>
+            <bmecat:STREET>Ferrachstrasse 7</bmecat:STREET>
+            <bmecat:ZIP>5610</bmecat:ZIP>
+            <bmecat:CITY>Wohlen</bmecat:CITY>
+            <bmecat:COUNTRY_CODED>CH</bmecat:COUNTRY_CODED>
+          </ADDRESS>
+        </PARTY>
+      </PARTIES>
+      <ORDER_PARTIES_REFERENCE>
+        <bmecat:BUYER_IDREF type="buyer_specific">1001</bmecat:BUYER_IDREF>
+        <bmecat:SUPPLIER_IDREF type="supplier_specific">611005</bmecat:SUPPLIER_IDREF>
+      </ORDER_PARTIES_REFERENCE>
+      <bmecat:CURRENCY>CHF</bmecat:CURRENCY>
+      <HEADER_UDX>
+        <UDX.DG.CUSTOMER_TYPE>company</UDX.DG.CUSTOMER_TYPE>
+        <UDX.DG.DELIVERY_TYPE>warehouse_delivery</UDX.DG.DELIVERY_TYPE>
+        <UDX.DG.SATURDAY_DELIVERY_ALLOWED>false</UDX.DG.SATURDAY_DELIVERY_ALLOWED>
+        <UDX.DG.IS_COLLECTIVE_ORDER>false</UDX.DG.IS_COLLECTIVE_ORDER>
+        <UDX.DG.PHYSICAL_DELIVERY_NOTE_REQUIRED>true</UDX.DG.PHYSICAL_DELIVERY_NOTE_REQUIRED>
+      </HEADER_UDX>
+    </ORDER_INFO>
+  </ORDER_HEADER>
+  <ORDER_ITEM_LIST>
+    <ORDER_ITEM>
+      <LINE_ITEM_ID>1</LINE_ITEM_ID>
+      <PRODUCT_ID>
+        <bmecat:SUPPLIER_PID>K6389</bmecat:SUPPLIER_PID>
+        <bmecat:INTERNATIONAL_PID type="gtin">08715946123457</bmecat:INTERNATIONAL_PID>
+        <bmecat:BUYER_PID>12345678</bmecat:BUYER_PID>
+        <bmecat:DESCRIPTION_SHORT>Kaiser Wechselsack 68 x 76 cm</bmecat:DESCRIPTION_SHORT>
+      </PRODUCT_ID>
+      <QUANTITY>1</QUANTITY>
+      <bmecat:ORDER_UNIT>C62</bmecat:ORDER_UNIT>
+      <PRODUCT_PRICE_FIX>
+        <bmecat:PRICE_AMOUNT>16.90</bmecat:PRICE_AMOUNT>
+      </PRODUCT_PRICE_FIX>
+      <PRICE_LINE_AMOUNT>16.90</PRICE_LINE_AMOUNT>
+      <DELIVERY_DATE>
+        <DELIVERY_START_DATE>2026-12-08</DELIVERY_START_DATE>
+        <DELIVERY_END_DATE>2026-12-08</DELIVERY_END_DATE>
+      </DELIVERY_DATE>
+    </ORDER_ITEM>
+    <ORDER_ITEM>
+      <LINE_ITEM_ID>2</LINE_ITEM_ID>
+      <PRODUCT_ID>
+        <bmecat:SUPPLIER_PID>K4132</bmecat:SUPPLIER_PID>
+        <bmecat:INTERNATIONAL_PID type="gtin">04549292000001</bmecat:INTERNATIONAL_PID>
+      </PRODUCT_ID>
+      <QUANTITY>2</QUANTITY>
+      <bmecat:ORDER_UNIT>C62</bmecat:ORDER_UNIT>
+    </ORDER_ITEM>
+  </ORDER_ITEM_LIST>
+  <ORDER_SUMMARY>
+    <TOTAL_ITEM_NUM>2</TOTAL_ITEM_NUM>
+    <TOTAL_AMOUNT>1016.90</TOTAL_AMOUNT>
+  </ORDER_SUMMARY>
+</ORDER>

@@ -1,0 +1,5 @@
+{
+  "server": "http://vrd-01.graphicart.ch:8765",
+  "token": "a3_robot_token from C:\\ProgramData\\G-Track\\config.json on VRD-01",
+  "a3Exe": "D:\\a3\\lib\\a3.exe"
+}
