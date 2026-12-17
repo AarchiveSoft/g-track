@@ -38,7 +38,7 @@ from pathlib import Path
 from typing import Callable, Protocol
 
 from .config import Config
-from .ordp import GalaxusOrder, OrderParseError, Sender, order_summary, parse_order, split_addresses
+from .ordp import GalaxusOrder, OrderParseError, Sender, parse_order, split_addresses
 
 log = logging.getLogger(__name__)
 
@@ -220,25 +220,171 @@ def compare(order: GalaxusOrder, entered: EnteredOrder, customer_id: str) -> lis
     return problems
 
 
-def price_lines(order: GalaxusOrder, entered: EnteredOrder) -> list[str]:
-    """Galaxus price vs. A3 net price per article, differences marked."""
-    a3 = {}
-    for line in entered.lines:
-        a3.setdefault(line.article, line)
-    rows = []
-    for item in order.items:
-        line = a3.get(item.supplier_pid)
+# --- result email -----------------------------------------------------------------------------
+
+# Status box per result: colour, border, headline.
+_BOX = {
+    "done": ("#e8f5e9", "#2e7d32", "Neue Galaxus-Bestellung erfasst"),
+    "check": ("#fff4e5", "#ed6c02", "Galaxus-Bestellung erfasst – bitte prüfen"),
+    "manual": ("#fdecea", "#d32f2f", "Galaxus-Bestellung bitte von Hand erfassen"),
+    "skipped": ("#f0f0f0", "#757575", "Galaxus-Bestellung nicht erfasst"),
+}
+
+
+def _date(text: str) -> str:
+    try:
+        return datetime.strptime(text[:10], "%Y-%m-%d").strftime("%d.%m.%Y")
+    except ValueError:
+        return text
+
+
+def _money(value: Decimal | None) -> str:
+    return f"{value:,.2f}".replace(",", "'") if value is not None else "–"
+
+
+def _mail_content(job: "EntryJob", order: GalaxusOrder | None, entered: EnteredOrder | None) -> dict:
+    """What the result email says, independent of plain text or HTML."""
+    oid, nr = job.order_id, job.a3_order
+    kind = job.mail_kind or job.status
+    if kind == "done":
+        subject = f"Neue Galaxus-Bestellung {oid} erfasst: A3-Auftrag {nr}"
+        message = [f"In A3 erfasst als Auftrag {nr} (Auftragsbestätigung). Kunde, Referenz, Artikel und Mengen "
+                   "stimmen mit der Bestellung überein.",
+                   "Bitte die Preise prüfen und den Auftrag an die Logistik geben."]
+    elif kind == "check":
+        subject = f"Galaxus-Bestellung {oid}: A3-Auftrag {nr} bitte prüfen"
+        message = [f"In A3 erfasst als Auftrag {nr}, aber nicht alles stimmt mit der Bestellung überein:",
+                   *[f"• {p}" for p in job.problems],
+                   "Bitte den Auftrag in A3 korrigieren, oder löschen und von Hand neu erfassen."]
+    elif kind == "skipped":
+        subject = f"Galaxus-Bestellung {oid}: {job.reason}"
+        message = [f"Nicht nochmals erfasst – {job.reason}.", "Falls das nicht stimmt, bitte von Hand erfassen."]
+    else:
+        subject = f"Galaxus-Bestellung {oid}: bitte von Hand in A3 erfassen"
+        message = [f"Konnte nicht automatisch erfasst werden: {job.reason}.",
+                   f"Bitte von Hand erfassen, mit Referenz {oid}. Am einfachsten: die angehängte CSV-Datei speichern "
+                   "und auf die Verknüpfung «Webshop - A3» ziehen."]
+    if job.leftovers:
+        message.append(f"Achtung: Dabei ist in A3 ein unvollständiger Auftrag entstanden ({', '.join(job.leftovers)}). "
+                       "Bitte prüfen und löschen.")
+
+    facts = [("Galaxus-Bestellung", oid)]
+    if order is not None:
+        facts.append(("Bestelldatum", _date(order.order_date)))
+    if nr:
+        facts.append(("A3-Auftrag", nr))
+    if order is not None:
+        where = {"warehouse_delivery": "Galaxus-Lager", "direct_delivery": "Direkt an Endkunde"}.get(
+            order.delivery_type, "Lieferadresse")
+        facts.append(("Lieferung", f"{where}: " + ", ".join(order.delivery.lines())))
+        dates = sorted(i.delivery_date[:10] for i in order.items if i.delivery_date)
+        if dates:
+            facts.append(("Liefertermin", _date(dates[0])))
+        notes = []
+        if order.delivery_note_required:
+            notes.append("Papier-Lieferschein verlangt")
+        if order.collective_order:
+            notes.append("Sammelbestellung")
+        if order.saturday_delivery:
+            notes.append("Samstagszustellung erlaubt")
+        if order.end_customer_reference:
+            notes.append(f"Endkunden-Referenz {order.end_customer_reference}")
+        if notes:
+            facts.append(("Hinweise", " · ".join(notes)))
+
+    rows, total_a3 = [], Decimal(0)
+    a3_lines = {}
+    for line in entered.lines if entered else ():
+        a3_lines.setdefault(line.article, line)
+    for item in order.items if order is not None else ():
+        line = a3_lines.get(item.supplier_pid)
         net = line.net_price if line else None
-        galaxus = f"{item.price:.2f}" if item.price is not None else "–"
-        ours = f"{net:.2f}" if net is not None else "–"
-        if line and line.discount:
-            ours += f" ({line.price:.2f} − {line.discount.normalize():f} %)"
-        mark = ""
+        hints = []
+        if item.line_id in job.short:
+            stock, _ = job.short[item.line_id]
+            hints.append(f"Rückstand ({stock} an Lager)")
         if item.price is not None and net is not None and abs(item.price - net) > PRICE_TOLERANCE:
-            mark = "   ← abweichend"
-        rows.append(f"  {_quantity(item.quantity):>3} × {item.supplier_pid:<12} Galaxus {galaxus:>9}   "
-                    f"A3 {ours}{mark}")
-    return rows
+            hints.append("Preis abweichend")
+        if net is not None:
+            total_a3 += net * item.quantity
+        rows.append({"article": item.supplier_pid, "text": item.description, "qty": _quantity(item.quantity),
+                     "galaxus": _money(item.price), "a3": _money(net),
+                     "a3_detail": f"{_money(line.price)} − {line.discount.normalize():f} %" if line and line.discount else "",
+                     "hint": ", ".join(hints), "warn": "Preis abweichend" in hints})
+    totals = None
+    if order is not None:
+        totals = (_money(order.total_amount), _money(total_a3) if entered else "")
+    return {"subject": subject, "kind": kind, "message": message, "facts": facts, "rows": rows, "totals": totals,
+            "with_a3": entered is not None, "currency": order.currency if order is not None else "CHF"}
+
+
+def render_mail(job: "EntryJob", order: GalaxusOrder | None, entered: EnteredOrder | None) -> tuple[str, str, str]:
+    """(subject, plain text, HTML) of the result email."""
+    from html import escape
+
+    c = _mail_content(job, order, entered)
+    background, border, headline = _BOX[c["kind"]]
+
+    # Plain text (mail programs without HTML, and the preview line).
+    text = [headline.upper(), "", *c["message"], ""]
+    width = max(len(k) for k, _ in c["facts"])
+    text += [f"{k + ':':<{width + 1}} {v}" for k, v in c["facts"]]
+    if c["rows"]:
+        text += ["", "Positionen" + (" (Preise pro Stück, Galaxus / A3 netto):" if c["with_a3"] else ":")]
+        for r in c["rows"]:
+            prices = f"Galaxus {r['galaxus']}" + (f" / A3 {r['a3']}" if c["with_a3"] else "")
+            hint = f"  ← {r['hint']}" if r["hint"] else ""
+            text.append(f"  {r['qty']:>3} × {r['article']:<12} {r['text'][:40]:<40}  {prices}{hint}")
+    if c["totals"]:
+        text += ["", f"Bestellwert Galaxus: {c['totals'][0]} {c['currency']}"
+                 + (f" · A3 netto: {c['totals'][1]} {c['currency']}" if c["with_a3"] else "") + " (exkl. MWST)"]
+    text += ["", "Die Original-Bestellung von Galaxus ist angehängt.", "Automatisch erstellt von G-Track."]
+
+    # HTML: tables and inline styles only (Outlook).
+    cell = "padding:6px 10px;border-bottom:1px solid #e0e0e0;vertical-align:top;"
+    num = cell + "text-align:right;white-space:nowrap;"
+    head = "padding:6px 10px;background:#f5f5f5;border-bottom:2px solid #d0d0d0;text-align:left;font-weight:600;"
+    html = [f'<div style="font-family:Segoe UI,Arial,sans-serif;font-size:14px;color:#222;max-width:760px;">',
+            f'<div style="background:{background};border-left:5px solid {border};padding:12px 16px;margin-bottom:18px;">',
+            f'<div style="font-size:18px;font-weight:600;margin-bottom:6px;">{escape(headline)}</div>']
+    html += [f'<div style="margin:4px 0;">{escape(m)}</div>' for m in c["message"]]
+    html.append("</div>")
+    html.append('<table style="border-collapse:collapse;margin-bottom:18px;">')
+    for k, v in c["facts"]:
+        strong = "font-weight:600;" if k in ("Galaxus-Bestellung", "A3-Auftrag") else ""
+        html.append(f'<tr><td style="padding:3px 16px 3px 0;color:#666;white-space:nowrap;">{escape(k)}</td>'
+                    f'<td style="padding:3px 0;{strong}">{escape(v)}</td></tr>')
+    html.append("</table>")
+    if c["rows"]:
+        html.append('<table style="border-collapse:collapse;width:100%;">')
+        html.append(f'<tr><th style="{head}">Artikel</th><th style="{head}">Bezeichnung</th>'
+                    f'<th style="{head}text-align:right;">Menge</th><th style="{head}text-align:right;">Galaxus</th>'
+                    + (f'<th style="{head}text-align:right;">A3 netto</th>' if c["with_a3"] else "")
+                    + f'<th style="{head}">Hinweis</th></tr>')
+        for r in c["rows"]:
+            warn = "color:#d32f2f;font-weight:600;" if r["warn"] else ""
+            detail = (f'<div style="font-size:11px;color:#888;">{escape(r["a3_detail"])}</div>'
+                      if r["a3_detail"] else "")
+            html.append(f'<tr><td style="{cell}white-space:nowrap;">{escape(r["article"])}</td>'
+                        f'<td style="{cell}">{escape(r["text"])}</td><td style="{num}">{escape(r["qty"])}</td>'
+                        f'<td style="{num}{warn}">{escape(r["galaxus"])}</td>'
+                        + (f'<td style="{num}{warn}">{escape(r["a3"])}{detail}</td>' if c["with_a3"] else "")
+                        + f'<td style="{cell}color:#b26a00;">{escape(r["hint"])}</td></tr>')
+        if c["totals"]:
+            span = 3
+            html.append(f'<tr><td colspan="{span}" style="{cell}font-weight:600;border-bottom:none;">'
+                        f'Bestellwert exkl. MWST ({escape(c["currency"])})</td>'
+                        f'<td style="{num}font-weight:600;border-bottom:none;">{escape(c["totals"][0])}</td>'
+                        + (f'<td style="{num}font-weight:600;border-bottom:none;">{escape(c["totals"][1])}</td>'
+                           if c["with_a3"] else "")
+                        + f'<td style="{cell}border-bottom:none;"></td></tr>')
+        html.append("</table>")
+        if c["with_a3"]:
+            html.append('<div style="font-size:12px;color:#888;margin-top:6px;">Preise pro Stück. '
+                        'A3 netto = A3-Preis minus Kundenrabatt.</div>')
+    html.append('<div style="font-size:12px;color:#888;margin-top:18px;border-top:1px solid #e0e0e0;padding-top:8px;">'
+                'Die Original-Bestellung von Galaxus ist angehängt. Automatisch erstellt von G-Track.</div></div>')
+    return c["subject"], "\n".join(text), "\n".join(html)
 
 
 # --- queue ------------------------------------------------------------------------------------
@@ -504,8 +650,9 @@ class EntryQueue:
         message = EmailMessage()
         message["From"] = self.config.mail_from
         message["To"] = ", ".join(recipients)
-        message["Subject"], body = self._mail_text(job, order)
-        message.set_content(body)
+        message["Subject"], text, html = self._mail_text(job, order)
+        message.set_content(text)
+        message.add_alternative(html, subtype="html")
         raw = self._raw(job)
         if raw is not None:
             message.add_attachment(raw, maintype="application", subtype="xml", filename=job.file_name)
@@ -526,49 +673,14 @@ class EntryQueue:
             job.mailed_at = self._stamp()
             self._save()
 
-    def _mail_text(self, job: EntryJob, order: GalaxusOrder | None) -> tuple[str, str]:
-        lines: list[str] = []
+    def _mail_text(self, job: EntryJob, order: GalaxusOrder | None) -> tuple[str, str, str]:
         entered = None
         if job.a3_order and "," not in job.a3_order:
             try:
                 entered = self._repository.entered_order(job.a3_order)
             except Exception as exc:
                 log.warning("A3 entry: order %s not read for the mail: %s", job.a3_order, exc)
-
-        if job.mail_kind == "done":
-            subject = f"Galaxus-Bestellung {job.order_id} → A3-Auftrag {job.a3_order}"
-            lines += [f"Die Galaxus-Bestellung {job.order_id} ist in A3 erfasst: Auftrag {job.a3_order} "
-                      "(Auftragsbestätigung).", "",
-                      "Geprüft: Kunde, Referenz, Artikel und Mengen stimmen mit der Bestellung überein.",
-                      "Bitte Preise prüfen und den Auftrag an die Logistik geben."]
-        elif job.mail_kind == "check":
-            subject = f"Galaxus-Bestellung {job.order_id} → A3-Auftrag {job.a3_order}: bitte prüfen"
-            lines += [f"Die Galaxus-Bestellung {job.order_id} wurde in A3 erfasst (Auftrag {job.a3_order}), "
-                      f"aber: {job.reason}.", ""]
-            lines += [f"- {p}" for p in job.problems]
-            lines += ["", "Bitte den Auftrag in A3 korrigieren (oder löschen und von Hand neu erfassen)."]
-        elif job.mail_kind == "skipped":
-            subject = f"Galaxus-Bestellung {job.order_id}: {job.reason}"
-            lines += [f"Die Galaxus-Bestellung {job.order_id} wurde nicht automatisch erfasst: {job.reason}.",
-                      "Falls das nicht stimmt, bitte von Hand erfassen."]
-        else:
-            subject = f"Galaxus-Bestellung {job.order_id}: bitte in A3 erfassen"
-            lines += [f"Die Galaxus-Bestellung {job.order_id} konnte nicht automatisch erfasst werden:",
-                      f"{job.reason}.", "",
-                      f"Bitte von Hand erfassen, mit Referenz {job.order_id}. Am einfachsten: die angehängte "
-                      "CSV-Datei speichern und auf die Verknüpfung «Webshop - A3» ziehen."]
-        if job.leftovers:
-            lines += ["", f"Achtung: Der A3-Roboter hat dabei unvollständige Aufträge hinterlassen: "
-                          f"{', '.join(job.leftovers)}. Bitte prüfen und löschen."]
-        if job.short and job.mail_kind in ("done", "check") and order is not None:
-            articles = {i.line_id: i.supplier_pid for i in order.items}
-            lines += ["", "Rückstand (Liefermenge 0 erfasst):"]
-            lines += [f"  {articles.get(k, k)}: {v[0]} an Lager, {v[1]} bestellt" for k, v in job.short.items()]
-        if entered is not None and order is not None:
-            lines += ["", "Preise pro Stück (Galaxus / A3 netto nach Kundenrabatt):", *price_lines(order, entered)]
-        if order is not None:
-            lines += ["", "— Bestellung von Galaxus —", order_summary(order).rsplit("\n\nIn A3 erfassen", 1)[0]]
-        return subject, "\n".join(lines)
+        return render_mail(job, order, entered)
 
     # --- internals ---------------------------------------------------------------------------
 

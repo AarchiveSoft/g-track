@@ -129,11 +129,15 @@ def test_order_is_typed_checked_and_reported(tmp_path):
     [entry] = queue.jobs()
     assert (entry.status, entry.a3_order) == ("done", "252700")
     [mail] = sender.messages
-    assert mail["Subject"] == f"Galaxus-Bestellung {ORDER_ID} → A3-Auftrag 252700"
-    body = mail.get_body().get_content()
-    assert "Geprüft" in body and "CAN-1234: 0 an Lager, 1 bestellt" in body
-    assert "Galaxus     24.50   A3 24.50 (35.00 − 30 %)" in body
-    assert "← abweichend" not in body  # 35.00 − 30 % = Galaxus's 24.50; CAN-1234 has no Galaxus price
+    assert mail["Subject"] == f"Neue Galaxus-Bestellung {ORDER_ID} erfasst: A3-Auftrag 252700"
+    text = mail.get_body(("plain",)).get_content()
+    html = mail.get_body(("html",)).get_content()
+    assert "In A3 erfasst als Auftrag 252700" in text and "an die Logistik geben" in text
+    assert "3 × EPS-C13S041" in text and "Galaxus 24.50 / A3 24.50" in text
+    assert "CAN-1234" in text and "Rückstand (0 an Lager)" in text
+    assert "Preis abweichend" not in text  # 35.00 − 30 % = Galaxus's 24.50; CAN-1234 has no Galaxus price
+    assert "Papier-Lieferschein verlangt" in text and "Liefertermin:" in text and "08.12.2026" in text
+    assert "<table" in html and "35.00 − 30 %" in html and "A3-Auftrag" in html
     assert list(attachments(mail)) == [f"GORDP_611005_{ORDER_ID}.xml"]
     assert any("in A3 erfasst: Auftrag 252700" in e for e in events)
     queue.tick()
@@ -148,7 +152,7 @@ def test_missing_article_goes_to_manual_entry_with_file(tmp_path):
     [entry] = queue.jobs()
     assert entry.status == "manual" and "CAN-1234" in entry.reason
     [mail] = sender.messages
-    assert mail["Subject"] == f"Galaxus-Bestellung {ORDER_ID}: bitte in A3 erfassen"
+    assert mail["Subject"] == f"Galaxus-Bestellung {ORDER_ID}: bitte von Hand in A3 erfassen"
     assert sorted(attachments(mail)) == [f"GORDP_611005_{ORDER_ID}.xml", f"GraphicArt_AG_03122026_{ORDER_ID}.csv"]
 
 
@@ -174,7 +178,7 @@ def test_failed_attempt_without_traces_is_retried_once_then_manual(tmp_path):
     queue.tick()
     [entry] = queue.jobs()
     assert entry.status == "manual" and "A3 nicht im Vordergrund" in entry.reason
-    assert "bitte in A3 erfassen" in sender.messages[0]["Subject"]
+    assert "bitte von Hand in A3 erfassen" in sender.messages[0]["Subject"]
 
 
 def test_half_finished_order_is_named_and_not_retried(tmp_path):
@@ -185,7 +189,7 @@ def test_half_finished_order_is_named_and_not_retried(tmp_path):
     queue.tick()
     [entry] = queue.jobs()
     assert entry.status == "manual" and entry.leftovers == ["252701"]
-    assert "unvollständige Aufträge hinterlassen: 252701" in sender.messages[0].get_body().get_content()
+    assert "unvollständiger Auftrag entstanden (252701)" in sender.messages[0].get_body(("plain",)).get_content()
 
 
 def test_differences_ask_for_a_check(tmp_path):
@@ -196,7 +200,7 @@ def test_differences_ask_for_a_check(tmp_path):
     queue.tick()
     [entry] = queue.jobs()
     assert entry.status == "check"
-    body = sender.messages[0].get_body().get_content()
+    body = sender.messages[0].get_body(("plain",)).get_content()
     assert "bitte prüfen" in sender.messages[0]["Subject"]
     assert "Artikel EPS-C13S041: bestellt 3, in A3 2" in body and "Artikel CAN-1234 fehlt in A3" in body
 
