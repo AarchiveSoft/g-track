@@ -10,6 +10,7 @@ from typing import Callable
 
 from .api import Api, ApiEvents
 from .a3entry import EntryQueue
+from .canp import CancelAlerts
 from .config import Config, ConfigUnreadable, config_file, load_config, new_token, save_fields
 from . import edi
 from .delr import DelrQueue
@@ -76,10 +77,15 @@ def build_services(events: ApiEvents, default_host: Callable[[], str]) -> Servic
             log.error("Robot token NOT saved, config.json is broken: %s", exc)
     entry = EntryQueue(c, repository, config_file().with_name("a3_entry.json"), edi.galaxus_dir(c) / "ordp",
                        sender=SmtpSender(c), on_event=events.order_changed)
+    # Cancellation requests from Galaxus: alert by email.
+    cancels = CancelAlerts(c, repository, config_file().with_name("galaxus_cancellations.json"),
+                           edi.galaxus_dir(c) / "canp",
+                           find_order=lambda order_id: archived_order(edi.galaxus_dir(c) / "ordp", order_id),
+                           sender=SmtpSender(c), entry=entry, on_event=events.order_changed)
     # Incoming Galaxus orders: announced in the window and by email (or handed to the robot),
     # confirmed at once.
     ordp = OrderInbox(c, sftp, config_file().with_name("galaxus_orders.json"), edi.galaxus_dir(c),
-                      sftp_inbox=SftpInbox(c, sftp), sender=SmtpSender(c), entry=entry,
+                      sftp_inbox=SftpInbox(c, sftp), sender=SmtpSender(c), entry=entry, cancels=cancels,
                       on_event=events.order_changed)
     # Galaxus invoices from A3; the received order adds Galaxus's line numbers.
     invo = InvoQueue(c, repository, sftp, config_file().with_name("invo_queue.json"), edi.galaxus_dir(c) / "invo",

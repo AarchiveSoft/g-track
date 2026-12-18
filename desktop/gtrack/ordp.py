@@ -9,6 +9,9 @@ ordp_poll_minutes the inbox:
    robot (gtrack/a3entry.py), which enters it and sends the email with the result instead,
 4. confirms it with a header-only ORDR (= everything as ordered), checked against the schema.
 
+Cancellation requests (GCANP_…) lie in the same folder: they are fetched here too and handed to
+gtrack/canp.py, which sends the alert.
+
 The same order ID arriving again is archived but neither announced nor confirmed twice. In "local"
 mode files are read from galaxus/inbox/ instead of the server, and ORDRs are only written to
 galaxus/ordr/.
@@ -28,6 +31,7 @@ from pathlib import Path
 from typing import Callable, Protocol
 
 from . import edi
+from .canp import CANP_PREFIX
 from .config import Config
 
 log = logging.getLogger(__name__)
@@ -294,6 +298,14 @@ class EntryHandover(Protocol):
     def add(self, order_id: str, file_name: str) -> None: ...
 
 
+class CancelHandover(Protocol):
+    """The cancellation alerts (gtrack/canp.py)."""
+
+    def add(self, name: str, data: bytes) -> bool: ...
+
+    def tick(self) -> None: ...
+
+
 class Inbox(Protocol):
     """Where Galaxus's files come from."""
 
@@ -312,7 +324,7 @@ class SftpInbox:
     def fetch(self) -> list[tuple[str, bytes]]:
         folder = edi.in_dir(self.config)
         with self._client.session() as session:
-            names = [n for n in session.list_files(folder) if n.startswith(ORDP_PREFIX) and n.endswith(".xml")]
+            names = [n for n in session.list_files(folder) if n.startswith((ORDP_PREFIX, CANP_PREFIX)) and n.endswith(".xml")]
             return [(name, session.read(folder, name)) for name in names]
 
     def remove(self, names: list[str]) -> None:
@@ -368,7 +380,8 @@ class OrderInbox:
 
     def __init__(self, config: Config, uploader: edi.Uploader, path: Path, folder: Path,
                  sftp_inbox: Inbox, local_inbox: Inbox | None = None, sender: Sender | None = None,
-                 entry: EntryHandover | None = None, on_event: Callable[[str], None] = lambda text: None,
+                 entry: EntryHandover | None = None, cancels: CancelHandover | None = None,
+                 on_event: Callable[[str], None] = lambda text: None,
                  clock: Callable[[], datetime] = datetime.now) -> None:
         self.config = config
         self._uploader = uploader
@@ -378,6 +391,7 @@ class OrderInbox:
         self._local_inbox = local_inbox or LocalInbox(folder / "inbox")
         self._sender = sender
         self._entry = entry
+        self._cancels = cancels
         self._on_event = on_event
         self._clock = clock
         self._lock = threading.Lock()
@@ -410,6 +424,8 @@ class OrderInbox:
         if self._next_poll is None or now >= self._next_poll:
             self.poll()
         self._confirm_due(self._clock())
+        if self._cancels is not None:
+            self._cancels.tick()
 
     def poll(self) -> list[str]:
         """Fetches and imports new orders now; returns the new order IDs."""
@@ -426,7 +442,12 @@ class OrderInbox:
             self._next_poll = now + timedelta(minutes=max(1, self.config.ordp_poll_minutes))
 
             new, done = [], []
-            for name, data in files:
+            # Orders first: a cancellation may have arrived together with its order.
+            for name, data in sorted(files, key=lambda f: f[0].upper().startswith(CANP_PREFIX)):
+                if name.upper().startswith(CANP_PREFIX):
+                    if self._cancels is not None and self._cancels.add(name, data):
+                        done.append(name)
+                    continue
                 order_id = self._import(name, data, now)
                 if order_id is not None:  # saved (or rejected and kept): may go from the server
                     done.append(name)

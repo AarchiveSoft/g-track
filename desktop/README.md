@@ -314,6 +314,7 @@ runs, other PCs) closing the window keeps the receiver running in the tray; quit
 | `gtrack/main_window.py`, `qr_widget.py`, `theme.py` | Window |
 | `gtrack/pairing.py`, `autostart.py`, `config.py` | Helpers |
 | `gtrack/ordp.py`, `delr.py`, `invo.py`, `edi.py`, `galaxus.py` | Galaxus EDI: orders in, confirmations, dispatch notices, invoices |
+| `gtrack/canp.py` | Cancellation requests from Galaxus: alert by email |
 | `gtrack/a3entry.py` | Galaxus orders entered in A3 by the A3 robot, checked in the database, result by email |
 | `../robot/` | The A3 robot (PowerShell, runs on VFS-01 as `gtrack.a3`) and its setup guide `SETUP.md` |
 

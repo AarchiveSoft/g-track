@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Made-up cancellation of the test order 999000001 (1 x K6389, 2 x K4132). -->
+<CANCELREQUEST xmlns="http://www.opentrans.org/XMLSchema/2.1" xmlns:bmecat="http://www.bmecat.org/bmecat/2005" version="2.1">
+  <CANCELREQUEST_HEADER>
+    <CANCELREQUEST_INFO>
+      <ORDER_ID>999000001</ORDER_ID>
+      <CANCELREQUEST_DATE>2026-12-18T15:00:00</CANCELREQUEST_DATE>
+      <PARTIES>
+        <PARTY>
+          <bmecat:PARTY_ID type="buyer_specific">1001</bmecat:PARTY_ID>
+          <PARTY_ROLE>buyer</PARTY_ROLE>
+        </PARTY>
+        <PARTY>
+          <bmecat:PARTY_ID type="supplier_specific">611005</bmecat:PARTY_ID>
+          <PARTY_ROLE>supplier</PARTY_ROLE>
+        </PARTY>
+      </PARTIES>
+      <ORDER_PARTIES_REFERENCE>
+        <bmecat:BUYER_IDREF type="buyer_specific">1001</bmecat:BUYER_IDREF>
+        <bmecat:SUPPLIER_IDREF type="supplier_specific">611005</bmecat:SUPPLIER_IDREF>
+      </ORDER_PARTIES_REFERENCE>
+    </CANCELREQUEST_INFO>
+  </CANCELREQUEST_HEADER>
+  <CANCELREQUEST_ITEM_LIST>
+    <CANCELREQUEST_ITEM>
+      <LINE_ITEM_ID>1</LINE_ITEM_ID>
+      <PRODUCT_ID>
+        <bmecat:SUPPLIER_PID>K6389</bmecat:SUPPLIER_PID>
+      </PRODUCT_ID>
+      <QUANTITY>1</QUANTITY>
+      <bmecat:ORDER_UNIT>C62</bmecat:ORDER_UNIT>
+    </CANCELREQUEST_ITEM>
+    <CANCELREQUEST_ITEM>
+      <LINE_ITEM_ID>2</LINE_ITEM_ID>
+      <PRODUCT_ID>
+        <bmecat:SUPPLIER_PID>K4132</bmecat:SUPPLIER_PID>
+      </PRODUCT_ID>
+      <QUANTITY>2</QUANTITY>
+      <bmecat:ORDER_UNIT>C62</bmecat:ORDER_UNIT>
+    </CANCELREQUEST_ITEM>
+  </CANCELREQUEST_ITEM_LIST>
+  <CANCELREQUEST_SUMMARY>
+    <TOTAL_ITEM_NUM>2</TOTAL_ITEM_NUM>
+  </CANCELREQUEST_SUMMARY>
+</CANCELREQUEST>

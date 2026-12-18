@@ -430,6 +430,7 @@ class EntryJob:
     mail_kind: str = ""  # done / check / manual / skipped, once the result is known
     mailed_at: str = ""
     mail_attempts: int = 0
+    cancelled: bool = False  # Galaxus cancelled the whole order
     history: list[str] = field(default_factory=list)
 
     @property
@@ -477,6 +478,27 @@ class EntryQueue:
             self._jobs[order_id] = EntryJob(order_id, file_name, now, history=[f"{now} received"])
             self._save()
         log.info("A3 entry: Galaxus order %s queued", order_id)
+
+    def cancel(self, order_id: str) -> str:
+        """Galaxus cancelled the whole order: don't type it (any more). Returns "removed" (it was still
+        waiting), "running" (being typed or checked right now) or "" (finished, or not known here).
+        The cancellation email (gtrack/canp.py) reports it, so "removed" sends none from here."""
+        with self._lock:
+            job = self._jobs.get(order_id)
+            if job is None or job.status in FINAL:
+                return ""
+            job.cancelled = True
+            waiting = job.status == "waiting"
+            job.history.append(f"{self._stamp()} cancelled by Galaxus")
+            self._save()
+        if waiting:
+            self._drop_cancelled(job)
+        return "removed" if waiting else "running"
+
+    def _drop_cancelled(self, job: EntryJob) -> None:
+        with self._lock:
+            job.mail_attempts = MAIL_RETRIES  # the cancellation email says it all
+        self._finish(job, "skipped", "von Galaxus storniert")
 
     # --- robot API ---------------------------------------------------------------------------
 
@@ -616,7 +638,10 @@ class EntryQueue:
             problems = compare(order, entered[0], self.config.a3_entry_address_id)
             with self._lock:
                 job.a3_order, job.leftovers = entered[0].order_number, leftovers
-            if problems:
+            if job.cancelled:
+                self._finish(job, "check", "von Galaxus storniert",
+                             ["Galaxus hat die Bestellung storniert: Auftrag in A3 löschen, nicht ausliefern"])
+            elif problems:
                 self._finish(job, "check", "A3-Auftrag weicht von der Bestellung ab", problems)
             else:
                 self._finish(job, "done", "")
@@ -634,6 +659,12 @@ class EntryQueue:
             self._save()
         if job.robot_ok and job.checks < CHECK_TRIES:
             return  # look again shortly
+        if job.cancelled:
+            if leftovers:
+                self._finish(job, "skipped", "von Galaxus storniert")  # with email: they must be deleted
+            else:
+                self._drop_cancelled(job)
+            return
         if not leftovers and job.attempt < MAX_ATTEMPTS:
             with self._lock:
                 job.status = "waiting"
