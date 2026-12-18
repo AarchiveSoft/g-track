@@ -60,6 +60,9 @@ class Config:
     # with the real recipients noted on top.
     mail_test_mode: bool = True
     mail_test_recipient: str = ""
+    # Live mode: these addresses (several: "a@x.ch, b@x.ch") get a copy of every customer email, with
+    # the real recipients noted on top. Blank = no copies.
+    mail_copy_to: str = ""
     mail_from: str = ""
     # Where customer replies go (the sender is usually a noreply address).
     mail_reply_to: str = ""

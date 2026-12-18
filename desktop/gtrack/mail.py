@@ -17,6 +17,8 @@ split. Language from the customer (adresse.a1_sprache: d / f / e), German otherw
 The queue is kept in mail_queue.json next to config.json, so it survives restarts. Sent numbers are
 remembered (MAIL_KEEP_DAYS): assigning a number again never sends a second email for it.
 In test mode every email goes only to mail_test_recipient, with the real recipients noted on top.
+In live mode mail_copy_to gets a copy of every customer email, for checking. It is an email of its
+own, sent afterwards: the customer never sees it, and a failed copy never affects the customer's.
 """
 
 from __future__ import annotations
@@ -193,7 +195,7 @@ def _template():
 
 
 def render(language: str, order_number: str, numbers: list[str], note: str = "") -> tuple[str, str, str]:
-    """(subject, plain text, HTML) in the customer's language. `note` goes on top (test mode)."""
+    """(subject, plain text, HTML) in the customer's language. `note` goes on top (test mode, copies)."""
     from markupsafe import Markup
 
     t = _TEXTS.get(language, _TEXTS["d"])
@@ -423,6 +425,20 @@ class MailQueue:
         if refused:
             log.warning("Mail for order %s: the mail server refused %s", order_number, ", ".join(refused))
         self._on_event(f"{prefix}Tracking-Mail für Auftrag {order_number} gesendet ({numbers})")
+        if not self.test_mode:
+            self._send_copy(order_number, [r.tracking_number for r in to_send], info.language, to, refused)
+
+    def _send_copy(self, order_number: str, numbers: list[str], language: str, to: list[str], refused: dict) -> None:
+        copy_to = [a for a in _ADDRESS_SPLIT.split(self.config.mail_copy_to) if a]
+        if not copy_to:
+            return
+        note = f"KOPIE zur Kontrolle – gesendet an: {', '.join(a for a in to if a not in refused)}"
+        if refused:
+            note += f" – vom Mailserver abgelehnt: {', '.join(refused)}"
+        try:
+            self._sender.send(self._build(order_number, numbers, language, copy_to, note, "[KOPIE] "))
+        except Exception as exc:
+            log.warning("Copy of the mail for order %s not sent: %s", order_number, exc)
 
     def _message(self, order_number: str, numbers: list[str], language: str, to: list[str]) -> EmailMessage | None:
         c = self.config
@@ -432,12 +448,15 @@ class MailQueue:
                 log.warning("Mail test mode without mail_test_recipient: mail for order %s not sent", order_number)
                 return None
             note = f"TESTMODUS – echte Empfänger: {', '.join(to)}"
-        subject, text, html_text = render(language, order_number, numbers, note)
-        if note:
-            subject = f"[TEST] {subject}"
             to = [c.mail_test_recipient]
+        return self._build(order_number, numbers, language, to, note, "[TEST] " if note else "")
+
+    def _build(self, order_number: str, numbers: list[str], language: str, to: list[str], note: str,
+               prefix: str) -> EmailMessage:
+        c = self.config
+        subject, text, html_text = render(language, order_number, numbers, note)
         message = EmailMessage()
-        message["Subject"] = subject
+        message["Subject"] = prefix + subject
         message["From"] = c.mail_from
         message["To"] = ", ".join(to)
         if c.mail_reply_to:
@@ -511,4 +530,4 @@ def describe(config: Config) -> str:
         return "Tracking-Mails: aus"
     if config.mail_test_mode:
         return f"Tracking-Mails: Testmodus (nur an {config.mail_test_recipient or '– kein Testempfänger –'})"
-    return "Tracking-Mails: live"
+    return "Tracking-Mails: live" + (f" (Kopie an {config.mail_copy_to})" if config.mail_copy_to.strip() else "")

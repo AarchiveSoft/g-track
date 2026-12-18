@@ -134,6 +134,8 @@ automatically or after a Yes/No question if *E-Mail manuell prüfen* is on in th
 - **Test mode** (`mail_test_mode`, on by default): every email goes only to `mail_test_recipient` (several
   addresses in one text, separated by commas), marked `[TEST]`, with the real recipients in a box on top.
   Without a test recipient nothing is sent.
+- **Copies for checking** (`mail_copy_to`, live mode only): these addresses get a separate copy of every customer
+  email, marked `[KOPIE]`, with the real recipients on top. Customers never see it. Leave it blank to stop.
 - **Sending:** SMTP with STARTTLS. `smtp_user`/`smtp_password` stay empty for a relay that accepts mail by the
   sender's IP address, like the Google Workspace SMTP relay. The server's **public** IP must be allowed there;
   each site has its own (find it with `Invoke-RestMethod https://api.ipify.org` on the server).
