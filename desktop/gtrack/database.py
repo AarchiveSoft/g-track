@@ -222,7 +222,8 @@ ORDER BY o1_ordernummer
 """
 
 ENTRY_ORDER_SQL = """
-SELECT o1_status, d1o1_adress_id, o1_referenz, o2_lieferadresse_5, o3_lieferadresse_7, d1o1_id
+SELECT o1_status, d1o1_adress_id, o1_referenz, o2_lieferadresse_5, o3_lieferadresse_7, d1o1_id,
+       COALESCE(NULLIF(o2_lieferadresse_4, ''), o2_lieferadresse_6)
 FROM do_stamm WHERE o1_ordernummer = ?
 """
 
@@ -504,6 +505,7 @@ class SqlAnywhereOrderRepository:
         return EnteredOrder(
             order_number=str(order_number), status=_text(head[0]), customer_id=_text(head[1]),
             reference=_text(head[2]), delivery_zip=_text(head[3]), delivery_city=_text(head[4]),
+            delivery_street=_text(head[6]),
             lines=tuple(EnteredLine(_text(r[0]), dec(r[1]) or Decimal(0), dec(r[2]) or Decimal(0), dec(r[3]),
                                     dec(r[4])) for r in lines))
 

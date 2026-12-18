@@ -5,8 +5,9 @@ A3 has no order import, so orders are typed into its screens like a person would
 in automatically and stays signed in. It asks this queue for work over the HTTP API
 (GET /robot/job, POST /robot/result with the robot token). The keystrokes are built here and follow
 Alex's GambioToA3.ps1 (Galaxus part, used by Reto since 11/2026) step by step, plus Ctrl+S and
-Ctrl+W at the end (an order left open in A3 stays locked for everyone else). Prices and the delivery address are never typed: A3 takes them from the Galaxus customer
-(A3 price minus the discount stored there; the warehouse address stored there).
+Ctrl+W at the end (an order left open in A3 stays locked for everyone else). Prices and the delivery
+address are never typed: A3 takes them from the Galaxus customer (A3 price minus the discount stored
+there; the warehouse address stored there). If Galaxus wants another address, the check reports it.
 
 Flow of one order:
 1. OrderInbox receives it and hands it over (add). The robot fetches it (take). Right before that,
@@ -90,6 +91,7 @@ class EnteredOrder:
     delivery_zip: str = ""
     delivery_city: str = ""
     lines: tuple[EnteredLine, ...] = ()
+    delivery_street: str = ""
 
 
 class EntryRepository(Protocol):
@@ -193,6 +195,23 @@ def manual_file(order: GalaxusOrder, today: datetime) -> tuple[str, bytes]:
 
 # --- checking ---------------------------------------------------------------------------------
 
+def _street(text: str) -> str:
+    """For comparing only: "Industriestr. 11" = "Industriestrasse 11"."""
+    text = text.casefold().replace("strasse", "str")  # casefold turns ß into ss
+    return "".join(c for c in text if c.isalnum())
+
+
+def _address_problems(order: GalaxusOrder, entered: EnteredOrder) -> list[str]:
+    """A3 always takes the address stored with the customer, but Galaxus also has other warehouses."""
+    wanted = order.delivery
+    if (wanted.zip_code.strip() == entered.delivery_zip.strip()
+            and _street(wanted.street) == _street(entered.delivery_street)):
+        return []
+    in_a3 = f"{entered.delivery_street}, {entered.delivery_zip} {entered.delivery_city}".strip(" ,")
+    return [f"Lieferadresse: bestellt nach «{wanted.street}, {wanted.zip_code} {wanted.city}», "
+            f"in A3 steht «{in_a3 or 'keine'}»"]
+
+
 def compare(order: GalaxusOrder, entered: EnteredOrder, customer_id: str) -> list[str]:
     """What's different between the Galaxus order and the A3 order ([] = everything matches)."""
     problems = []
@@ -202,6 +221,7 @@ def compare(order: GalaxusOrder, entered: EnteredOrder, customer_id: str) -> lis
         problems.append(f"Referenz in A3 ist «{entered.reference}», erwartet {order.order_id}")
     if entered.status != "a":
         problems.append(f"Status in A3 ist «{entered.status}», erwartet a (Auftragsbestätigung)")
+    problems += _address_problems(order, entered)
     wanted: Counter = Counter()
     for item in order.items:
         wanted[item.supplier_pid] += item.quantity
@@ -248,7 +268,8 @@ def _mail_content(job: "EntryJob", order: GalaxusOrder | None, entered: EnteredO
     kind = job.mail_kind or job.status
     if kind == "done":
         subject = f"Neue Galaxus-Bestellung {oid} erfasst: A3-Auftrag {nr}"
-        message = [f"In A3 erfasst als Auftrag {nr} (Auftragsbestätigung). Kunde, Referenz, Artikel und Mengen "
+        message = [f"In A3 erfasst als Auftrag {nr} (Auftragsbestätigung). Kunde, Referenz, Lieferadresse, Artikel "
+                   "und Mengen "
                    "stimmen mit der Bestellung überein.",
                    "Bitte die Preise prüfen und den Auftrag an die Logistik geben."]
     elif kind == "check":

@@ -25,6 +25,8 @@ class Clock:
 class FakeA3:
     """A3 as the robot leaves it: orders by number, each with header and lines."""
 
+    address = ("5610", "Wohlen", "Ferrachstrasse 7")  # as in the sample order
+
     def __init__(self):
         self.stock = {"EPS-C13S041": Decimal(10), "CAN-1234": Decimal(0)}
         self.orders: dict[str, tuple[EnteredOrder, str]] = {}  # number → (order, saved by)
@@ -35,7 +37,8 @@ class FakeA3:
                                                              discount=Decimal(30)),
                                                  EnteredLine("CAN-1234", Decimal(1), price=Decimal("100.00"),
                                                              discount=Decimal(30)))
-        self.orders[number] = (EnteredOrder(number, status, customer, reference, "5612", "Villmergen", lines), user)
+        self.orders[number] = (EnteredOrder(number, status, customer, reference, *self.address[:2], lines,
+                                             self.address[2]), user)
 
     def entry_stock(self, articles):
         if self.fail:
@@ -104,12 +107,13 @@ def test_manual_file_fits_alexs_script():
 
 def test_compare_lists_differences():
     order = parse_order(ordp(ORDER_ID))
-    ok = EnteredOrder("1", "a", GALAXUS, ORDER_ID, lines=(EnteredLine("EPS-C13S041", Decimal(3)),
+    ok = EnteredOrder("1", "a", GALAXUS, ORDER_ID, delivery_zip="5610",
+                      delivery_street="Ferrachstr. 7", lines=(EnteredLine("EPS-C13S041", Decimal(3)),
                                                           EnteredLine("CAN-1234", Decimal(0), backorder=Decimal(1))))
     assert compare(order, ok, GALAXUS) == []
     bad = EnteredOrder("1", "e", "1", "", lines=(EnteredLine("EPS-C13S041", Decimal(2)), EnteredLine("X", Decimal(1))))
     problems = compare(order, bad, GALAXUS)
-    assert len(problems) == 6
+    assert len(problems) == 7
     assert "Artikel EPS-C13S041: bestellt 3, in A3 2" in problems
     assert "Artikel CAN-1234 fehlt in A3" in problems
 
@@ -312,3 +316,11 @@ def test_robot_api_needs_its_own_token(tmp_path):
     assert call("POST", "/robot/result", "robot-secret", body).status == 409  # only once
     api.config.a3_entry_enabled = False
     assert call("GET", "/robot/job", "robot-secret").status == 401
+
+
+def test_compare_reports_another_delivery_address():
+    order = parse_order(ordp(ORDER_ID))
+    lines = (EnteredLine("EPS-C13S041", Decimal(3)), EnteredLine("CAN-1234", Decimal(1)))
+    entered = EnteredOrder("1", "a", GALAXUS, ORDER_ID, "5612", "Villmergen", lines, "Ferroring 23")
+    [problem] = compare(order, entered, GALAXUS)
+    assert "«Ferrachstrasse 7, 5610 Wohlen»" in problem and "«Ferroring 23, 5612 Villmergen»" in problem
