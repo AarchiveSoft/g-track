@@ -30,12 +30,13 @@ button, .button { display: inline-block; padding: 8px 18px; color: #fff; border:
 .qr svg { display: block; width: 100%; height: auto; }
 dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; margin: 0; }
 dt { color: #8fa6b0; } dd { margin: 0; font-family: Consolas, monospace; word-break: break-all; }
-button.danger { background: linear-gradient(#b3392f, #8a2720); }
-input { font: inherit; width: 100%; min-height: 40px; padding: 6px 10px; border-radius: 7px; background: #0c1f2a;
-        color: #eef6f9; border: 1px solid rgba(120, 197, 222, 0.24); margin: 8px 0 14px; }
-table { width: 100%; border-collapse: collapse; margin-top: 14px; }
-th, td { text-align: left; padding: 6px 8px 6px 0; border-top: 1px solid rgba(120, 197, 222, 0.14); }
-th { color: #8fa6b0; font-weight: 400; font-size: 13px; }
+.reason { display: none; font: inherit; width: 100%; min-height: 40px; padding: 6px 10px; border-radius: 7px;
+          background: #0c1f2a; color: #eef6f9; border: 1px solid rgba(120, 197, 222, 0.24); }
+.line:has(input[value="nein"]:checked) .reason { display: block; }
+.line { padding: 0 0 14px; margin-bottom: 14px; border-bottom: 1px solid rgba(120, 197, 222, 0.14); }
+.line p { margin: 6px 0 0; } .yes { color: #7fd18b; } .no { color: #f0a59e; }
+.choice { display: flex; gap: 22px; margin: 10px 0; } .choice label { cursor: pointer; }
+.choice input { width: 18px; height: 18px; vertical-align: -3px; }
 .warn { border-left: 4px solid #e0a030; }
 ol { padding-left: 20px; } a { color: #78c5de; }
 """
@@ -115,60 +116,61 @@ def render_cancel_unknown() -> str:
     return _page(_CANCEL_TITLE, '<div class="card"><p>Diesen Link gibt es nicht (mehr).</p></div>', "Galaxus")
 
 
-def render_cancel(view: CancelView, choice: str, error: str = "") -> str:
-    """The request with the chosen confirm form ("ja" / "nein", else both links), or its answer."""
+def render_cancel(view: CancelView, choices: list[str], reasons: list[str], error: str = "") -> str:
+    """The form with one answer per article ("ja" / "nein" / "" = not chosen), or what was answered."""
     record = view.record
     if view.documents is None:
         a3 = "konnte nicht gelesen werden"
     else:
         names = {"a": "noch nicht geliefert", "l": "bereits geliefert", "f": "bereits verrechnet"}
         a3 = ", ".join(f"Auftrag {n} ({names.get(s, s)})" for n, s in view.documents) or "kein Auftrag mit dieser Referenz"
-    rows = "".join(f"<tr><td>{escape(article)}<br><span class='muted'>{escape(name)}</span></td>"
-                   f"<td>{escape(cancel)} von {escape(total)}</td></tr>" for article, name, cancel, total in view.rows)
-    body = f"""
+    head = f"""
 <div class="card">
-  <p style="margin-top:0"><strong>Galaxus-Bestellung {escape(record.order_id)}</strong>
-  <span class="muted">({"ganze Bestellung" if view.whole else "nur diese Positionen"})</span></p>
-  <span class="muted">In A3: {escape(a3)}</span>
-  <table><tr><th>Artikel</th><th>Stornieren</th></tr>{rows}</table>
+  <p style="margin:0"><strong>Galaxus-Bestellung {escape(record.order_id)}</strong></p>
+  <span class="muted">Galaxus will {"die ganze Bestellung" if view.whole else "nur diese Artikel"} stornieren.
+  In A3: {escape(a3)}</span>
 </div>"""
-    if error and not record.answer:
-        body += f'<div class="card warn"><p>{escape(error)}</p></div>'
+
+    def article(row: tuple[str, str, str, str]) -> str:
+        number, name, cancel, total = row
+        return (f"<strong>{escape(number)}</strong> <span class='muted'>{escape(cancel)} von {escape(total)} Stück</span>"
+                f"<br><span class='muted'>{escape(name)}</span>")
+
     if record.answer:
         state = {"sent": "Die Antwort wurde an Galaxus gesendet.",
                  "written": "Lokaler Modus: Die Antwort wurde nur als Datei gespeichert, nicht gesendet."}.get(
             record.canr_status, "Galaxus ist gerade nicht erreichbar. G-Track sendet die Antwort automatisch, "
                                 "sobald es wieder geht.")
-        reason = f"<p>Grund: {escape(record.comment)}</p>" if record.comment else ""
         when = f"{record.answered_at[8:10]}.{record.answered_at[5:7]}. {record.answered_at[11:16]}"
-        body += (f'<div class="card"><p style="margin-top:0"><strong>Stornierung {ANSWER_TEXT[record.answer]}</strong> '
-                 f'<span class="muted">({when})</span></p>{reason}<p>{escape(state)}</p>'
-                 f'<p><strong>{escape(next_steps(record, view.documents))}</strong></p></div>')
-        return _page(_CANCEL_TITLE, body, "Galaxus")
+        rows = "".join(
+            f'<div class="line">{article(row)}<p class="{"no" if reason else "yes"}">'
+            f'{"Abgelehnt: " + escape(reason) if reason else "Stornierung angenommen"}</p></div>'
+            for row, reason in zip(view.rows, view.reasons))
+        return _page(_CANCEL_TITLE, head + f"""
+<div class="card"><p style="margin-top:0"><strong>Stornierung {ANSWER_TEXT[record.answer]}</strong>
+  <span class="muted">({when})</span></p>{rows}
+  <p>{escape(state)}</p><p><strong>{escape(next_steps(record, view.documents))}</strong></p></div>""", "Galaxus")
 
-    link = f"/storno?t={escape(record.token)}&amp;a="
-    hidden = f'<input type="hidden" name="t" value="{escape(record.token)}">'
-    if choice == "ja":
-        if view.shipped:
-            body += ('<div class="card warn"><p>Achtung: Der Auftrag ist in A3 schon geliefert oder verrechnet. '
-                     'Nur annehmen, wenn die Sendung noch gestoppt werden kann.</p></div>')
-        body += f"""
-<div class="card"><p style="margin-top:0">Die Stornierung <strong>annehmen</strong>? Wir liefern diese Positionen
-  dann nicht. Das kann man nicht rückgängig machen.</p>
-  <form action="/storno" method="post">{hidden}<input type="hidden" name="a" value="ja">
-  <button type="submit">Ja, annehmen</button></form></div>
-<p><a href="{link}nein">Stattdessen ablehnen</a></p>"""
-    elif choice == "nein":
-        body += f"""
-<div class="card"><p style="margin-top:0">Die Stornierung <strong>ablehnen</strong>? Die Bestellung gilt dann weiter.
-  Das kann man nicht rückgängig machen.</p>
-  <form action="/storno" method="post">{hidden}<input type="hidden" name="a" value="nein">
-  <label for="grund">Grund für Galaxus</label>
-  <input id="grund" name="grund" required maxlength="{MAX_COMMENT}" value="{"Bereits versendet" if view.shipped else ""}"
-         placeholder="z. B. Bereits versendet">
-  <button type="submit" class="danger">Ja, ablehnen</button></form></div>
-<p><a href="{link}ja">Stattdessen annehmen</a></p>"""
-    else:
-        body += (f'<a class="button" href="{link}ja">Annehmen</a> '
-                 f'<a class="button" href="{link}nein">Ablehnen</a>')
-    return _page(_CANCEL_TITLE, body, "Galaxus")
+    warnings = [error] if error else []
+    if view.shipped:
+        warnings.append("Achtung: Der Auftrag ist in A3 schon geliefert oder verrechnet. Nur annehmen, was noch "
+                        "gestoppt werden kann.")
+    lines = "".join(f"""
+<div class="line">{article(row)}
+  <div class="choice">
+    <label><input type="radio" name="a{i}" value="ja" required{" checked" if choice == "ja" else ""}> Annehmen</label>
+    <label><input type="radio" name="a{i}" value="nein"{" checked" if choice == "nein" else ""}> Ablehnen</label>
+  </div>
+  <input class="reason" name="g{i}" maxlength="{MAX_COMMENT}" list="gruende" value="{escape(reason)}"
+         aria-label="Grund für Galaxus" placeholder="Grund für Galaxus, z. B. Bereits versendet">
+</div>""" for i, (row, choice, reason) in enumerate(zip(view.rows, choices, reasons)))
+    return _page(_CANCEL_TITLE, head + "".join(f'<div class="card warn"><p>{escape(w)}</p></div>' for w in warnings) + f"""
+<form class="card" action="/storno" method="post">
+  <input type="hidden" name="t" value="{escape(record.token)}">{lines}
+  <datalist id="gruende"><option>Bereits versendet</option><option>Bereits verpackt</option></datalist>
+  <p class="muted"><strong>Annehmen:</strong> wir liefern den Artikel nicht.
+  <strong>Ablehnen:</strong> die Bestellung gilt weiter, wir liefern ihn.<br>
+  Die Antwort lässt sich danach nicht mehr ändern. Nur einen Teil der Stückzahl zu stornieren geht hier nicht:
+  bitte direkt mit Galaxus klären, bevor du antwortest.</p>
+  <button type="submit">Antwort an Galaxus senden</button>
+</form>""", "Galaxus")

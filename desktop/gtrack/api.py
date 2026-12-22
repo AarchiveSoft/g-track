@@ -20,8 +20,8 @@ Endpoints (all except the web page need the header X-Auth-Token):
     GET  /users                        people and locations for a selection list
     GET  /  and  /pair?user= | ?location=   internal pairing page (no token; company network only)
     GET  /storno?t=<token>[&a=ja|nein]   answer page for a Galaxus cancellation, linked in its email
-    POST /storno                       form: t, a, grund → sends the answer (gtrack/canp.py). The token
-                                       in the link is the permission; company network only
+    POST /storno                       form: t, a0, g0, a1, g1, … (ja/nein and reason per article) → sends
+                                       the answer (gtrack/canp.py). The token in the link is the permission; company network only
 
 A3 robot (gtrack/a3entry.py), with its own token (a3_robot_token), only while the A3 entry is on:
     GET  /robot/job                    → {"job": {...} | null, "pollSeconds"}: the next order to type
@@ -151,18 +151,23 @@ class Api:
     def _cancellation(self, method: str, query: dict[str, str], body: bytes | None, client: str) -> Response:
         if method == "POST":
             query = dict(parse_qsl((body or b"").decode("utf-8", "replace")))
-        token, choice = query.get("t", ""), query.get("a", "")
+        token = query.get("t", "")
         view = self.cancels.view(token)
         if view is None:
             log.info("Unknown cancellation link from %s", client)
             return Response(404, web.render_cancel_unknown())
-        error = ""
-        if method == "POST" and not view.record.answer:
-            if choice not in ("ja", "nein"):
-                return Response(400, web.render_cancel(view, "", "Bitte annehmen oder ablehnen."))
-            log.info("Cancellation %s answered from %s: %s", view.record.order_id, client, choice)
-            error = self.cancels.answer(token, choice == "ja", query.get("grund", ""))
-        return Response(200, web.render_cancel(view, choice, error))
+        if method != "POST" or view.record.answer:
+            preset = query.get("a", "")
+            reason = "Bereits versendet" if view.shipped else ""
+            return Response(200, web.render_cancel(view, [preset] * len(view.rows), [reason] * len(view.rows)))
+        choices = [query.get(f"a{i}", "") for i in range(len(view.rows))]
+        reasons = [query.get(f"g{i}", "") for i in range(len(view.rows))]
+        if any(c not in ("ja", "nein") for c in choices):
+            error = "Bitte jeden Artikel annehmen oder ablehnen."
+        else:
+            log.info("Cancellation %s answered from %s: %s", view.record.order_id, client, choices)
+            error = self.cancels.answer(token, [None if c == "ja" else r for c, r in zip(choices, reasons)])
+        return Response(400 if error else 200, web.render_cancel(view, choices, reasons, error))
 
     def _robot(self, method: str, path: str, token: str, body: bytes | None, client: str) -> Response:
         secret = self.config.a3_robot_token

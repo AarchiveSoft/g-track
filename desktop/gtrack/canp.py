@@ -12,8 +12,10 @@ changed in A3.
 Whoever gets CANP must answer with CANR. A person decides: the email's two buttons open a page on
 this server (GET /storno, company network), and only its confirm button (POST) calls answer(). Just
 opening the link changes nothing, because mail scanners open links too. The link carries a random
-token per request. The first answer counts and covers every line of the request. The upload is
-repeated until it works, and everybody who got the alert gets the result by email.
+token per request. Every article is accepted or rejected on its own, but only with its whole quantity;
+the first answer counts. If the order was still waiting for the robot and some articles are kept, the
+robot enters those. The upload is repeated until it works, and everybody who got the alert gets the
+result by email.
 
 Galaxus only sends these files if "CANP" is switched on for us.
 """
@@ -120,8 +122,9 @@ def cancels_everything(request: CancelRequest, order) -> bool:
     return all(cancelled[i.line_id] >= i.quantity for i in order.items)
 
 
-def build_canr(request: CancelRequest, order, accepted: bool, comment: str, now: datetime) -> bytes:
-    """The CANCELCONFIRMATION for every line of the request. ValueError if Galaxus's mandatory article
+def build_canr(request: CancelRequest, order, reasons: list[str], now: datetime) -> bytes:
+    """The CANCELCONFIRMATION with one answer per line of the request: "" accepts it, a text rejects it for
+    that reason. ValueError if Galaxus's mandatory article
     number or GTIN is neither in the request nor in the order."""
     ET.register_namespace("", edi.OPENTRANS_NS)
     ET.register_namespace("bmecat", edi.BMECAT_NS)
@@ -131,7 +134,7 @@ def build_canr(request: CancelRequest, order, accepted: bool, comment: str, now:
     ET.SubElement(info, _O + "ORDER_ID").text = request.order_id
     ET.SubElement(info, _O + "CANCELCONFIRMATION_DATE").text = now.strftime("%Y-%m-%dT%H:%M:%S")
     lines = ET.SubElement(root, _O + "CANCELCONFIRMATION_ITEM_LIST")
-    for item in request.items:
+    for item, reason in zip(request.items, reasons, strict=True):
         known = ordered.get(item.line_id)
         article = item.article or (known.supplier_pid if known else "")
         gtin = gtin14(item.gtin) or gtin14(known.gtin if known else "")
@@ -145,9 +148,9 @@ def build_canr(request: CancelRequest, order, accepted: bool, comment: str, now:
         if buyer_pid:
             ET.SubElement(product, _B + "BUYER_PID").text = buyer_pid
         ET.SubElement(line, _O + "QUANTITY").text = _quantity(item.quantity)
-        ET.SubElement(line, _O + "REQUESTACCEPTED").text = "true" if accepted else "false"
-        if not accepted:
-            ET.SubElement(line, _O + "RESPONSECOMMENT").text = comment
+        ET.SubElement(line, _O + "REQUESTACCEPTED").text = "false" if reason else "true"
+        if reason:
+            ET.SubElement(line, _O + "RESPONSECOMMENT").text = reason
     ET.indent(root)
     return ET.tostring(root, encoding="utf-8", xml_declaration=True)
 
@@ -161,7 +164,7 @@ class A3Orders(Protocol):
 class RobotQueue(Protocol):
     def cancel(self, order_id: str) -> str: ...
 
-    def restore(self, order_id: str) -> bool: ...
+    def restore(self, order_id: str, dropped: list[str]) -> bool: ...
 
 
 class Sender(Protocol):
@@ -181,8 +184,9 @@ class CancelRecord:
     mail_due: str = ""
     # Our answer
     token: str = ""  # in the email's links
-    answer: str = ""  # "accepted" / "rejected"
-    comment: str = ""  # why rejected
+    answer: str = ""  # "accepted" / "rejected" / "mixed"
+    reasons: list[str] = field(default_factory=list)  # per line of the request: "" = accepted, else why not
+    comment: str = ""  # up to 1.5.1: the one reason for all lines
     answered_at: str = ""
     restored: bool = False  # rejected, and back in the A3 robot's queue
     canr_file: str = ""
@@ -204,6 +208,10 @@ class CancelView:
     rows: list[tuple[str, str, str, str]]
     whole: bool
     documents: list[tuple[str, str]] | None
+
+    @property
+    def reasons(self) -> list[str]:
+        return _reasons(self.record, len(self.rows))
 
     @property
     def shipped(self) -> bool:
@@ -309,17 +317,27 @@ class CancelAlerts:
         return CancelView(record, request, _rows(request, order), cancels_everything(request, order),
                           self._a3_state(request.order_id))
 
-    def answer(self, token: str, accepted: bool, comment: str = "") -> str:
-        """Records the decision and sends it at once. "" if it counts, else the reason why not. An
-        upload that fails is repeated by tick()."""
-        comment = " ".join(comment.split())
-        if not accepted and not 0 < len(comment) <= MAX_COMMENT:
-            return f"Beim Ablehnen braucht Galaxus einen Grund (höchstens {MAX_COMMENT} Zeichen)."
+    def answer(self, token: str, decisions: list[str | None]) -> str:
+        """Records the decision per line (None = accepted, else the reason for rejecting it) and sends
+        it at once. "" if it counts, else why not. An upload that fails is repeated by tick()."""
+        reasons = ["" if d is None else " ".join(d.split()) for d in decisions]
+        if any(d is not None and not 0 < len(r) <= MAX_COMMENT for d, r in zip(decisions, reasons)):
+            return f"Für jeden abgelehnten Artikel braucht Galaxus einen Grund (höchstens {MAX_COMMENT} Zeichen)."
         record = self._by_token(token)
         data = self._read(record) if record is not None and record.order_id else None
         if record is None or data is None:
             return "Diese Stornierung gibt es nicht."
-        problem, _ = self._canr(record, data, accepted, comment, self._clock())
+        request = parse_cancel(data)
+        if len(reasons) != len(request.items):
+            return "Bitte jeden Artikel annehmen oder ablehnen."
+        # The CANR names articles, not lines: two different answers for one article can't be told apart.
+        by_article: dict[str, set[bool]] = {}
+        for row, reason in zip(_rows(request, self._find_order(request.order_id)), reasons):
+            by_article.setdefault(row[0], set()).add(bool(reason))
+        double = [article for article, answers in by_article.items() if len(answers) > 1]
+        if double:
+            return f"{', '.join(double)} steht mehrfach in der Stornierung: bitte überall gleich antworten."
+        problem, _ = self._canr(record, data, reasons, self._clock())
         if problem:
             return f"{problem}. Bitte im Partner-Portal beantworten."
         stamp = self._clock().isoformat(timespec="seconds")
@@ -327,7 +345,8 @@ class CancelAlerts:
             if record.answer:
                 return "Diese Stornierung wurde schon beantwortet."
             before = asdict(record)
-            record.answer, record.comment = "accepted" if accepted else "rejected", "" if accepted else comment
+            record.answer = "accepted" if not any(reasons) else "rejected" if all(reasons) else "mixed"
+            record.reasons = reasons
             record.answered_at = record.canr_due = record.result_due = stamp
             record.canr_status = "pending"
             try:
@@ -337,8 +356,9 @@ class CancelAlerts:
                     setattr(record, key, value)
                 log.error("Galaxus cancellation %s: answer could not be saved: %s", record.order_id, exc)
                 return "Die Antwort konnte nicht gespeichert werden. Bitte nochmals versuchen."
-        log.info("Galaxus cancellation for order %s %s %s", record.order_id, record.answer, record.comment)
-        if not accepted and self._entry is not None and self._entry.restore(record.order_id):
+        log.info("Galaxus cancellation for order %s %s %s", record.order_id, record.answer, reasons)
+        dropped = [item.line_id for item, reason in zip(request.items, reasons) if not reason]
+        if any(reasons) and self._entry is not None and self._entry.restore(record.order_id, dropped):
             with self._lock:
                 record.restored = True
                 self._save()
@@ -350,16 +370,18 @@ class CancelAlerts:
             return next((r for r in self._records if r.token and token
                          and secrets.compare_digest(r.token.encode(), token.encode())), None)
 
-    def _canr(self, record: CancelRecord, data: bytes, accepted: bool, comment: str,
+    def _canr(self, record: CancelRecord, data: bytes, reasons: list[str] | None,
               now: datetime) -> tuple[str, bytes]:
-        """("", document) or (problem, b"")."""
+        """("", document) or (problem, b""). `reasons` None = the recorded answer."""
         if not self.config.galaxus_supplier_id.strip():
             return "Galaxus-Lieferantennummer fehlt in der Konfiguration", b""
         if not edi.safe_name(record.order_id):
             return "Bestellnummer enthält unzulässige Zeichen", b""
         request = parse_cancel(data)
+        if reasons is None:
+            reasons = _reasons(record, len(request.items))
         try:
-            document = build_canr(request, self._find_order(request.order_id), accepted, comment, now)
+            document = build_canr(request, self._find_order(request.order_id), reasons, now)
         except ValueError as exc:
             return str(exc), b""
         errors = edi.check(self.config, document)
@@ -378,7 +400,7 @@ class CancelAlerts:
                 data = self._read(record)
                 if data is None:
                     raise OSError(f"{record.archive_name} fehlt")
-                problem, document = self._canr(record, data, record.answer == "accepted", record.comment, now)
+                problem, document = self._canr(record, data, None, now)
                 if problem:
                     raise ValueError(problem)
                 name = canr_file_name(self.config.galaxus_supplier_id.strip(), record.order_id, now)
@@ -412,7 +434,10 @@ class CancelAlerts:
         for record in due:
             sent = record.canr_status != "pending"
             message = EmailMessage()
-            message["Subject"], text = render_result(record, self._a3_state(record.order_id))
+            data = self._read(record)
+            request = parse_cancel(data) if data is not None else None
+            rows = _rows(request, self._find_order(request.order_id)) if request is not None else []
+            message["Subject"], text = render_result(record, rows, self._a3_state(record.order_id))
             message["From"], message["To"] = self.config.mail_from, ", ".join(recipients)
             message.set_content(text)
             try:
@@ -461,7 +486,7 @@ class CancelAlerts:
             subject, text, html = render_unreadable(record)
         else:
             base = self._link_base()
-            problem, _ = self._canr(record, data, True, "", self._clock())
+            problem, _ = self._canr(record, data, [""] * len(request.items), self._clock())
             if problem:
                 log.warning("Galaxus cancellation %s can't be answered from here: %s", record.order_id, problem)
             link = f"{base}/storno?t={record.token}" if base and record.token and not problem else ""
@@ -526,7 +551,12 @@ def _quantity(value: Decimal) -> str:
     return f"{value.normalize():f}"
 
 
-ANSWER_TEXT = {"accepted": "angenommen", "rejected": "abgelehnt"}
+ANSWER_TEXT = {"accepted": "angenommen", "rejected": "abgelehnt", "mixed": "teilweise angenommen"}
+
+
+def _reasons(record: CancelRecord, count: int) -> list[str]:
+    """The recorded answer per line, also for records from before answers per article."""
+    return record.reasons or [record.comment if record.answer == "rejected" else ""] * count
 
 
 def canr_file_name(supplier_id: str, order_id: str, now: datetime) -> str:
@@ -537,14 +567,23 @@ def canr_file_name(supplier_id: str, order_id: str, now: datetime) -> str:
 def next_steps(record: CancelRecord, documents: list[tuple[str, str]] | None) -> str:
     """What is left to do by hand after the answer."""
     numbers = ", ".join(number for number, _ in documents or [])
-    if record.answer == "accepted":
+    if record.answer in ("accepted", "mixed"):
+        part = record.answer == "mixed"
         if documents is None:
-            return "A3 war nicht erreichbar: bitte prüfen, ob es einen Auftrag gibt, und ihn löschen oder anpassen."
+            return ("A3 war nicht erreichbar: bitte prüfen, ob es einen Auftrag gibt, und ihn "
+                    f"{'anpassen' if part else 'löschen oder anpassen'}.")
         if any(status in ("l", "f") for _, status in documents):
             return f"Achtung: A3-Auftrag {numbers} ist schon geliefert oder verrechnet. Bitte sofort mit der " \
                    "Logistik klären."
+        if documents and part:
+            return (f"Jetzt die Logistik informieren und im A3-Auftrag {numbers} die stornierten Artikel löschen. "
+                    "Die abgelehnten bleiben drin und werden geliefert.")
         if documents:
             return f"Jetzt die Logistik informieren und den A3-Auftrag {numbers} löschen oder anpassen."
+        if record.restored:
+            return "Die übrigen Artikel werden jetzt automatisch in A3 erfasst, ohne die stornierten."
+        if record.robot == "running" and part:
+            return "Der A3-Roboter hat die Bestellung gerade erfasst. Bitte die stornierten Artikel in A3 löschen."
         if record.robot == "running":
             return "Der A3-Roboter hat die Bestellung gerade erfasst. Bitte den Auftrag in A3 löschen."
         if record.robot == "removed":
@@ -558,20 +597,24 @@ def next_steps(record: CancelRecord, documents: list[tuple[str, str]] | None) ->
     return "Die Bestellung gilt weiter. Bitte prüfen, ob sie in A3 erfasst ist."
 
 
-def render_result(record: CancelRecord, documents: list[tuple[str, str]] | None) -> tuple[str, str]:
+def render_result(record: CancelRecord, rows: list[tuple[str, str, str, str]],
+                  documents: list[tuple[str, str]] | None) -> tuple[str, str]:
     """(subject, text) once the answer is out, or if it can't be sent."""
     answer = ANSWER_TEXT[record.answer]
-    reason = [f"Grund: {record.comment}"] if record.comment else []
+    lines = [""] if rows else []
+    for (article, name, quantity, _), reason in zip(rows, _reasons(record, len(rows))):
+        lines.append(f"  {'ABGELEHNT ' if reason else 'angenommen'}  {quantity} × {article}  {name}".rstrip()
+                     + (f"  (Grund: {reason})" if reason else ""))
     if record.canr_status == "pending":
         return (f"Antwort zur Stornierung {record.order_id} NICHT gesendet",
                 "\n".join([f"Die Stornierung der Galaxus-Bestellung {record.order_id} wurde {answer}, aber die Antwort "
-                           "konnte noch nicht an Galaxus gesendet werden.", *reason, "",
+                           "konnte noch nicht an Galaxus gesendet werden.", *lines, "",
                            f"Fehler: {record.canr_error}", "",
                            "G-Track versucht es alle 10 Minuten weiter. Wenn es eilt, bitte im Partner-Portal "
                            "nachsehen."]))
     note = {"written": ["", "Lokaler Modus: Die Antwort wurde nur als Datei gespeichert, nicht gesendet."]}
     return (f"Stornierung {record.order_id} {answer}",
-            "\n".join([f"Die Stornierung der Galaxus-Bestellung {record.order_id} wurde {answer}.", *reason, "",
+            "\n".join([f"Die Stornierung der Galaxus-Bestellung {record.order_id} wurde {answer}.", *lines, "",
                        next_steps(record, documents), *note.get(record.canr_status, []), "",
                        "Automatisch erstellt von G-Track."]))
 
@@ -672,7 +715,7 @@ def _layout(headline: str, message: list[str], facts: list[tuple[str, str]],
                                                  ("#c62828", "nein", "Stornierung ablehnen"))),
                  "</tr></table>",
                  '<div style="font-size:12px;color:#888;margin-top:6px;">Der Knopf öffnet eine Seite, auf der die '
-                 'Antwort bestätigt wird. Erst dann geht sie an Galaxus.</div>']
+                 'Antwort pro Artikel angepasst und bestätigt wird. Erst dann geht sie an Galaxus.</div>']
     html.append('<div style="font-size:12px;color:#888;margin-top:18px;border-top:1px solid #e0e0e0;padding-top:8px;">'
                 f'{footer}</div></div>')
     return "\n".join(text), "\n".join(html)

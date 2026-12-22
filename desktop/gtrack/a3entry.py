@@ -31,7 +31,7 @@ import logging
 import re
 import threading
 from collections import Counter
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from datetime import datetime, timedelta
 from decimal import Decimal
 from email.message import EmailMessage
@@ -292,6 +292,9 @@ def _mail_content(job: "EntryJob", order: GalaxusOrder | None, entered: EnteredO
     facts = [("Galaxus-Bestellung", oid)]
     if order is not None:
         facts.append(("Bestelldatum", _date(order.order_date)))
+    if job.dropped:
+        facts.append(("Achtung", "Einen Teil der Bestellung hat Galaxus storniert. Unten stehen nur die übrigen Artikel, "
+                      "die angehängte Original-Bestellung enthält noch alle."))
     if nr:
         facts.append(("A3-Auftrag", nr))
     if order is not None:
@@ -431,6 +434,7 @@ class EntryJob:
     mailed_at: str = ""
     mail_attempts: int = 0
     cancelled: bool = False  # Galaxus cancelled the whole order
+    dropped: list[str] = field(default_factory=list)  # line IDs cancelled for good: never entered
     history: list[str] = field(default_factory=list)
 
     @property
@@ -495,18 +499,20 @@ class EntryQueue:
             self._drop_cancelled(job)
         return "removed" if waiting else "running"
 
-    def restore(self, order_id: str) -> bool:
-        """We refused the cancellation: an order that was taken out goes back into the queue. True if so.
-        take() still checks that it isn't in A3 meanwhile."""
+    def restore(self, order_id: str, dropped: list[str]) -> bool:
+        """We refused the cancellation, except for the `dropped` lines: an order that was taken out goes
+        back into the queue without them. True if so. take() still checks that it isn't in A3 meanwhile.
+        If it was already being typed, the check afterwards reports the dropped lines as too many."""
         with self._lock:
             job = self._jobs.get(order_id)
             if job is None or not job.cancelled:
                 return False
-            job.cancelled = False
+            job.cancelled, job.dropped = False, list(dropped)
             if job.status != "skipped":
+                self._save()
                 return False
             now = self._stamp()
-            self._jobs[order_id] = EntryJob(order_id, job.file_name, now, attempt=job.attempt, history=[
+            self._jobs[order_id] = EntryJob(order_id, job.file_name, now, attempt=job.attempt, dropped=job.dropped, history=[
                 *job.history, f"{now} cancellation refused, queued again"])
             self._save()
         return True
@@ -763,9 +769,14 @@ class EntryQueue:
         if raw is None:
             return None
         try:
-            return parse_order(raw)
+            order = parse_order(raw)
         except OrderParseError:
             return None
+        if not job.dropped:
+            return order
+        items = tuple(i for i in order.items if i.line_id not in job.dropped)
+        amounts = [i.line_amount for i in items]
+        return replace(order, items=items, total_amount=None if None in amounts else sum(amounts, Decimal(0)))
 
     def _stamp(self) -> str:
         return self._clock().isoformat(timespec="seconds")

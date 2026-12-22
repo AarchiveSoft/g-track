@@ -77,7 +77,10 @@ class World:
     def get(self, **query):
         return self.api.handle("GET", "/storno", {"t": self.token, **query}, "", None, "10.0.0.9", "")
 
-    def post(self, **form):
+    def post(self, a=None, grund="", **form):
+        """One answer for both articles, unless a0/g0/a1/g1 say otherwise."""
+        if a:
+            form = {"a0": a, "g0": grund, "a1": a, "g1": grund, **form}
         body = urlencode({"t": self.token, **form}).encode()
         return self.api.handle("POST", "/storno", {}, "", body, "10.0.0.9", "")
 
@@ -234,7 +237,7 @@ def values(data, tag):
 def test_canr_matches_the_documentation_and_schema():
     request, order = parse_cancel(canp()), parse_order(ordp(ID))
     now = datetime(2026, 12, 22, 9, 30)
-    yes, no = build_canr(request, order, True, "", now), build_canr(request, order, False, "Bereits versendet", now)
+    yes, no = build_canr(request, order, ["", ""], now), build_canr(request, order, ["Bereits versendet"] * 2, now)
     assert edi.validate(yes, XSD) == [] and edi.validate(no, XSD) == []
     assert values(yes, "ORDER_ID") == [ID] and values(yes, "QUANTITY") == ["3", "1"]
     assert values(yes, "SUPPLIER_PID") == ["EPS-C13S041", "CAN-1234"]
@@ -247,10 +250,10 @@ def test_canr_matches_the_documentation_and_schema():
 def test_galaxus_example_request_can_be_answered_without_the_order():
     data = canp().replace(b"</bmecat:SUPPLIER_PID>", b"</bmecat:SUPPLIER_PID><bmecat:INTERNATIONAL_PID "
                           b"type='gtin'>9783404175109</bmecat:INTERNATIONAL_PID><bmecat:BUYER_PID>64</bmecat:BUYER_PID>")
-    canr = build_canr(parse_cancel(data), None, True, "", datetime(2026, 12, 22))
+    canr = build_canr(parse_cancel(data), None, ["", ""], datetime(2026, 12, 22))
     assert values(canr, "INTERNATIONAL_PID") == ["09783404175109"] * 2 and values(canr, "BUYER_PID") == ["64"] * 2
     with pytest.raises(ValueError):
-        build_canr(parse_cancel(canp()), None, True, "", datetime(2026, 12, 22))
+        build_canr(parse_cancel(canp()), None, ["", ""], datetime(2026, 12, 22))
 
 
 def test_buttons_lead_to_the_page_and_opening_it_answers_nothing(world):
@@ -347,6 +350,89 @@ def test_shipped_order_warns_before_accepting(world):
     assert 'value="Bereits versendet"' in world.get(a="nein").body
     page = world.post(a="nein", grund="Bereits versendet").body
     assert "252700 bleibt bestehen" in page and "automatisch in A3" not in page
+
+
+# --- one answer per article -------------------------------------------------------------------
+
+def test_mixed_answer_sends_both_and_the_robot_enters_only_the_rest(world):
+    world.entry.config.galaxus_target = "test"
+    world.drop(canp())
+    page = world.post(a0="ja", a1="nein", g1="Bereits verpackt").body
+    assert "teilweise angenommen" in page and "ohne die stornierten" in page
+    [(_, _, data)] = world.server.canr
+    assert edi.validate(data, XSD) == []
+    assert values(data, "REQUESTACCEPTED") == ["true", "false"] and values(data, "RESPONSECOMMENT") == ["Bereits verpackt"]
+    world.inbox.tick()
+    assert "angenommen  3 × EPS-C13S041" in world.text() and "ABGELEHNT   1 × CAN-1234" in world.text()
+    assert "Bereits verpackt" in world.text()
+
+    keys = [step["keys"] for step in world.entry.take()["steps"]]
+    assert "CAN-1234{ENTER}" in keys and not any("EPS-C13S041" in k for k in keys)
+    world.a3.enter(lines=[line for line in _a3_lines(world) if line.article == "CAN-1234"])
+    world.entry.report(f"{ID}-1", True, "")
+    world.clock.advance(seconds=1)
+    world.entry.tick()
+    assert "erfasst" in world.sender.messages[-1]["Subject"] and "bitte prüfen" not in world.sender.messages[-1]["Subject"]
+    assert "EPS-C13S041" not in world.text() and "Galaxus storniert" in world.text()
+
+
+def _a3_lines(world):
+    world.a3.enter()
+    return world.a3.orders.pop("252700")[0].lines
+
+
+def test_mixed_answer_without_robot_goes_out_by_hand_without_the_cancelled_article(world):
+    world.drop(canp())
+    world.post(a0="ja", a1="nein", g1="Bereits verpackt")
+    world.clock.advance(minutes=25)
+    world.entry.tick()
+    mail = world.sender.messages[-1]
+    [csv] = [p.get_content() for p in mail.iter_attachments() if p.get_filename().endswith(".csv")]
+    assert "von Hand" in mail["Subject"] and "CAN-1234" in csv and "EPS-C13S041" not in csv
+
+
+def test_mixed_answer_while_typing_is_reported_as_too_many(world):
+    job = world.entry.take()
+    world.drop(canp())
+    world.post(a0="ja", a1="nein", g1="Bereits verpackt")
+    world.a3.enter()
+    world.entry.report(job["id"], True, "")
+    world.clock.advance(seconds=1)
+    world.entry.tick()
+    assert "bitte prüfen" in world.sender.messages[-1]["Subject"] and "EPS-C13S041" in world.text()
+
+
+def test_mixed_answer_names_the_a3_order(world):
+    world.a3.enter()
+    world.drop(canp())
+    assert "im A3-Auftrag 252700 die stornierten Artikel löschen" in world.post(a0="ja", a1="nein", g1="x").body
+
+
+def test_incomplete_answers_keep_what_was_entered(world):
+    world.drop(canp())
+    page = world.post(a0="nein", g0="Bereits verpackt", a1="nein", g1=" ")
+    assert page.status == 400 and 'value="Bereits verpackt"' in page.body and page.body.count(" checked") == 2
+    assert world.post(a0="ja").status == 400 and world.post(a0="ja", a1="vielleicht").status == 400
+    assert world.alerts.records()[0].answer == ""
+
+
+def test_same_article_twice_needs_the_same_answer(world):
+    world.drop(canp().replace(b"CAN-1234", b"EPS-C13S041"))
+    assert "mehrfach" in world.post(a0="ja", a1="nein", g1="x").body and world.alerts.records()[0].answer == ""
+    assert world.post(a="ja").status == 200
+
+
+def test_answer_from_1_5_still_waiting_to_be_sent(world):
+    world.entry.config.galaxus_target = "test"
+    world.server.fail = OSError("down")
+    world.drop(canp())
+    world.post(a="nein", grund="Bereits versendet")
+    [record] = world.alerts.records()
+    record.reasons, record.comment = [], "Bereits versendet"
+    world.server.fail = None
+    world.clock.advance(minutes=11)
+    world.alerts.tick()
+    assert values(world.server.canr[0][2], "RESPONSECOMMENT") == ["Bereits versendet"] * 2
 
 
 def test_records_from_before_the_answer_page_still_load(world):
