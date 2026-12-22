@@ -2,7 +2,7 @@
 
 Nobody watches the Partner Portal, so this email is the only notice. OrderInbox hands over every
 GCANP_<SupplierId>_<OrderId>_<Timestamp>.xml. Each one is kept in galaxus/canp/, remembered in
-galaxus_cancellations.json and then mailed to ordp_notify_email. A failed email is repeated until it
+galaxus_cancellations.json and then mailed to cancel_notify_email. A failed email is repeated until it
 goes out, also across restarts. A file that can't be read is mailed too, with the file attached.
 
 The email says what Galaxus wants to cancel and how far the order is in A3. An order that is
@@ -285,7 +285,8 @@ class CancelAlerts:
         with self._lock:
             due = [r for r in self._records if not r.mailed_at and r.mail_due <= stamp]
             uploads = [r for r in self._records if r.canr_status == "pending" and r.canr_due <= stamp]
-        recipients = [a.strip() for a in self.config.ordp_notify_email.replace(";", ",").split(",") if a.strip()]
+        addresses = self.config.cancel_notify_email.strip() or self.config.ordp_notify_email
+        recipients = [a.strip() for a in addresses.replace(";", ",").split(",") if a.strip()]
         can_mail = bool(recipients) and self._sender is not None
         if can_mail:
             for record in due:

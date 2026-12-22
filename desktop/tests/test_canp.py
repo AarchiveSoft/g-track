@@ -359,3 +359,11 @@ def test_records_from_before_the_answer_page_still_load(world):
     world.start()
     world.inbox.tick()
     assert len(world.sender.messages) == 1 and world.get(t="").status == 404
+
+
+def test_cancellations_have_their_own_recipients(world):
+    world.entry.config.cancel_notify_email = "storno@example.ch"
+    world.drop(canp())
+    world.post(a="ja")
+    world.inbox.tick()
+    assert [m["To"] for m in world.sender.messages] == ["storno@example.ch"] * 2

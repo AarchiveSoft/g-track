@@ -107,6 +107,9 @@ class Config:
     ordp_poll_minutes: int = 5
     # New orders are announced in the window, and by email to these addresses ("a@x.ch, b@x.ch").
     ordp_notify_email: str = ""
+    # Cancellation requests and what was answered (gtrack/canp.py) go to these addresses.
+    # Blank = ordp_notify_email.
+    cancel_notify_email: str = ""
 
     # Orders entered in A3 by the A3 robot on VFS-01 (gtrack/a3entry.py, robot/). When on, new orders
     # go to the robot instead of the "please enter" email; the result goes to ordp_notify_email.
