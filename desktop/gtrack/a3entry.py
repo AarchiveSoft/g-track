@@ -495,6 +495,22 @@ class EntryQueue:
             self._drop_cancelled(job)
         return "removed" if waiting else "running"
 
+    def restore(self, order_id: str) -> bool:
+        """We refused the cancellation: an order that was taken out goes back into the queue. True if so.
+        take() still checks that it isn't in A3 meanwhile."""
+        with self._lock:
+            job = self._jobs.get(order_id)
+            if job is None or not job.cancelled:
+                return False
+            job.cancelled = False
+            if job.status != "skipped":
+                return False
+            now = self._stamp()
+            self._jobs[order_id] = EntryJob(order_id, job.file_name, now, attempt=job.attempt, history=[
+                *job.history, f"{now} cancellation refused, queued again"])
+            self._save()
+        return True
+
     def _drop_cancelled(self, job: EntryJob) -> None:
         with self._lock:
             job.mail_attempts = MAIL_RETRIES  # the cancellation email says it all

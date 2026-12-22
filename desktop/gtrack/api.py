@@ -19,6 +19,9 @@ Endpoints (all except the web page need the header X-Auth-Token):
     /ping and /orders also say "galaxus": "always", "optional" or "" for the token's person.
     GET  /users                        people and locations for a selection list
     GET  /  and  /pair?user= | ?location=   internal pairing page (no token; company network only)
+    GET  /storno?t=<token>[&a=ja|nein]   answer page for a Galaxus cancellation, linked in its email
+    POST /storno                       form: t, a, grund → sends the answer (gtrack/canp.py). The token
+                                       in the link is the permission; company network only
 
 A3 robot (gtrack/a3entry.py), with its own token (a3_robot_token), only while the A3 entry is on:
     GET  /robot/job                    → {"job": {...} | null, "pollSeconds"}: the next order to type
@@ -33,10 +36,12 @@ import logging
 import re
 from dataclasses import dataclass
 from typing import Any, Callable, Protocol
+from urllib.parse import parse_qsl
 
 from .carriers import CARRIERS, detect_carrier
 from .config import Config
 from .a3entry import ROBOT_POLL_S, EntryQueue
+from .canp import CancelAlerts
 from .delr import DelrQueue
 from .galaxus import GalaxusParcels
 from .mail import NO_MAIL, MailInfo, MailQueue
@@ -94,7 +99,7 @@ class Api:
                  events: ApiEvents, default_host: Callable[[], str],
                  watchdog: AssignmentWatchdog | None = None, mail: MailQueue | None = None,
                  delr: DelrQueue | None = None, galaxus: GalaxusParcels | None = None,
-                 entry: EntryQueue | None = None) -> None:
+                 entry: EntryQueue | None = None, cancels: CancelAlerts | None = None) -> None:
         self.config = config
         self.store = store
         self.orders = orders
@@ -106,6 +111,7 @@ class Api:
         self.delr = delr
         self.galaxus = galaxus
         self.entry = entry
+        self.cancels = cancels
 
     # --- entry point ------------------------------------------------------------------------
 
@@ -115,6 +121,9 @@ class Api:
             if not self.config.web_page:
                 return _error(404, "Unknown endpoint")
             return self._web(path, query, host_header)
+
+        if path == "/storno" and self.cancels is not None:
+            return self._cancellation(method, query, body, client)
 
         if path.startswith("/robot/"):
             return self._robot(method, path, token, body, client)
@@ -138,6 +147,22 @@ class Api:
         }
         route = routes.get((method, path))
         return route() if route else _error(404, "Unknown endpoint")
+
+    def _cancellation(self, method: str, query: dict[str, str], body: bytes | None, client: str) -> Response:
+        if method == "POST":
+            query = dict(parse_qsl((body or b"").decode("utf-8", "replace")))
+        token, choice = query.get("t", ""), query.get("a", "")
+        view = self.cancels.view(token)
+        if view is None:
+            log.info("Unknown cancellation link from %s", client)
+            return Response(404, web.render_cancel_unknown())
+        error = ""
+        if method == "POST" and not view.record.answer:
+            if choice not in ("ja", "nein"):
+                return Response(400, web.render_cancel(view, "", "Bitte annehmen oder ablehnen."))
+            log.info("Cancellation %s answered from %s: %s", view.record.order_id, client, choice)
+            error = self.cancels.answer(token, choice == "ja", query.get("grund", ""))
+        return Response(200, web.render_cancel(view, choice, error))
 
     def _robot(self, method: str, path: str, token: str, body: bytes | None, client: str) -> Response:
         secret = self.config.a3_robot_token

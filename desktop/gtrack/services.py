@@ -81,7 +81,9 @@ def build_services(events: ApiEvents, default_host: Callable[[], str]) -> Servic
     cancels = CancelAlerts(c, repository, config_file().with_name("galaxus_cancellations.json"),
                            edi.galaxus_dir(c) / "canp",
                            find_order=lambda order_id: archived_order(edi.galaxus_dir(c) / "ordp", order_id),
-                           sender=SmtpSender(c), entry=entry, on_event=events.order_changed)
+                           sender=SmtpSender(c), entry=entry, uploader=sftp,
+                           link_base=lambda: f"http://{c.server_name or default_host()}:{c.port}",
+                           on_event=events.order_changed)
     # Incoming Galaxus orders: announced in the window and by email (or handed to the robot),
     # confirmed at once.
     ordp = OrderInbox(c, sftp, config_file().with_name("galaxus_orders.json"), edi.galaxus_dir(c),
@@ -93,7 +95,8 @@ def build_services(events: ApiEvents, default_host: Callable[[], str]) -> Servic
                      on_event=events.order_changed)
     # The Api reads config.token on every request, so token changes apply at once.
     api = Api(c, store, orders, users, events, default_host=default_host, watchdog=watchdog, mail=mail,
-              delr=delr, galaxus=GalaxusParcels(orders, repository, c.galaxus_customer_ids, delr), entry=entry)
+              delr=delr, galaxus=GalaxusParcels(orders, repository, c.galaxus_customer_ids, delr), entry=entry,
+              cancels=cancels)
     return Services(c, store, orders, users, watchdog, mail, delr, ordp, entry, invo, api, ReceiverServer(api))
 
 

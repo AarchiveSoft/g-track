@@ -9,7 +9,7 @@
 
 #define MyAppName "G-Track Desktop"
 ; Keep in step with gtrack/__init__.py
-#define MyAppVersion "1.4.1"
+#define MyAppVersion "1.5.0"
 #define MyAppPublisher "GraphicArt AG"
 #define MyAppURL "https://www.graphicart.ch"
 #define MyAppExeName "GTrack.exe"

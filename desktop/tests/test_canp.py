@@ -1,13 +1,17 @@
 """Cancellation requests from Galaxus: received, kept, mailed until it works, robot stopped."""
 
-from datetime import timedelta
+import re
+import xml.etree.ElementTree as ET
+from datetime import datetime, timedelta
 from pathlib import Path
+from urllib.parse import urlencode
 
 import pytest
 
 from gtrack import edi
-from gtrack.canp import CancelAlerts, CancelParseError, cancels_everything, parse_cancel
-from gtrack.ordp import OrderInbox, SftpInbox, archived_order, parse_order
+from gtrack.api import Api
+from gtrack.canp import CancelAlerts, CancelParseError, build_canr, cancels_everything, parse_cancel
+from gtrack.ordp import LocalInbox, OrderInbox, SftpInbox, archived_order, parse_order
 from test_a3entry import make
 from test_ordp import ordp
 
@@ -23,9 +27,20 @@ def canp(second="1"):
             .replace("<QUANTITY>1<", "<QUANTITY>3<").replace("<QUANTITY>2<", f"<QUANTITY>{second}<")).encode()
 
 
-class NoUpload:
-    def upload(self, *args):
-        pass
+class Server:
+    """Galaxus's SFTP server."""
+
+    def __init__(self):
+        self.files, self.fail = [], None
+
+    def upload(self, folder, name, data):
+        if self.fail:
+            raise self.fail
+        self.files.append((folder, name, data))
+
+    @property
+    def canr(self):
+        return [f for f in self.files if "GCANR" in f[1]]
 
 
 class World:
@@ -35,13 +50,17 @@ class World:
         self.path = tmp_path
         self.entry, self.clock, self.a3, self.sender, self.events = make(
             tmp_path, ordp_enabled=True, galaxus_supplier_id="611005")
+        self.server = Server()
         self.start()
 
     def start(self):
         self.alerts = CancelAlerts(self.entry.config, self.a3, self.path / "cancel.json", self.path / "canp",
                                    find_order=lambda i: archived_order(self.path / "ordp", i), sender=self.sender,
-                                   entry=self.entry, on_event=self.events.append, clock=self.clock)
-        self.inbox = OrderInbox(self.entry.config, NoUpload(), self.path / "orders.json", self.path, sftp_inbox=None,
+                                   entry=self.entry, uploader=self.server, link_base=lambda: "http://vrd:8765",
+                                   on_event=self.events.append, clock=self.clock)
+        self.api = Api(self.entry.config, None, None, None, None, lambda: "", cancels=self.alerts)
+        self.inbox = OrderInbox(self.entry.config, self.server, self.path / "orders.json", self.path,
+                                sftp_inbox=LocalInbox(self.path / "inbox"),
                                 sender=self.sender, entry=self.entry, cancels=self.alerts,
                                 on_event=self.events.append, clock=self.clock)
 
@@ -50,6 +69,17 @@ class World:
         (self.path / "inbox" / name).write_bytes(data)
         self.inbox.poll()
         self.inbox.tick()
+
+    @property
+    def token(self):
+        return self.alerts.records()[-1].token
+
+    def get(self, **query):
+        return self.api.handle("GET", "/storno", {"t": self.token, **query}, "", None, "10.0.0.9", "")
+
+    def post(self, **form):
+        body = urlencode({"t": self.token, **form}).encode()
+        return self.api.handle("POST", "/storno", {}, "", body, "10.0.0.9", "")
 
     def text(self, i=-1):
         return self.sender.messages[i].get_body(("plain",)).get_content()
@@ -190,3 +220,142 @@ def test_sftp_fetches_orders_and_cancellations_only():
 
     from gtrack.config import Config
     assert [n for n, _ in SftpInbox(Config(), Client()).fetch()] == ["GORDP_1_2.xml", NAME]
+
+
+# --- the answer (CANR) ------------------------------------------------------------------------
+
+O = "{%s}" % edi.OPENTRANS_NS
+
+
+def values(data, tag):
+    return [e.text for e in ET.fromstring(data).iter() if e.tag.endswith("}" + tag)]
+
+
+def test_canr_matches_the_documentation_and_schema():
+    request, order = parse_cancel(canp()), parse_order(ordp(ID))
+    now = datetime(2026, 12, 22, 9, 30)
+    yes, no = build_canr(request, order, True, "", now), build_canr(request, order, False, "Bereits versendet", now)
+    assert edi.validate(yes, XSD) == [] and edi.validate(no, XSD) == []
+    assert values(yes, "ORDER_ID") == [ID] and values(yes, "QUANTITY") == ["3", "1"]
+    assert values(yes, "SUPPLIER_PID") == ["EPS-C13S041", "CAN-1234"]
+    assert all(len(g) == 14 for g in values(yes, "INTERNATIONAL_PID")) and len(values(yes, "INTERNATIONAL_PID")) == 2
+    assert values(yes, "REQUESTACCEPTED") == ["true", "true"] and values(yes, "RESPONSECOMMENT") == []
+    assert values(no, "REQUESTACCEPTED") == ["false", "false"]
+    assert values(no, "RESPONSECOMMENT") == ["Bereits versendet"] * 2
+
+
+def test_galaxus_example_request_can_be_answered_without_the_order():
+    data = canp().replace(b"</bmecat:SUPPLIER_PID>", b"</bmecat:SUPPLIER_PID><bmecat:INTERNATIONAL_PID "
+                          b"type='gtin'>9783404175109</bmecat:INTERNATIONAL_PID><bmecat:BUYER_PID>64</bmecat:BUYER_PID>")
+    canr = build_canr(parse_cancel(data), None, True, "", datetime(2026, 12, 22))
+    assert values(canr, "INTERNATIONAL_PID") == ["09783404175109"] * 2 and values(canr, "BUYER_PID") == ["64"] * 2
+    with pytest.raises(ValueError):
+        build_canr(parse_cancel(canp()), None, True, "", datetime(2026, 12, 22))
+
+
+def test_buttons_lead_to_the_page_and_opening_it_answers_nothing(world):
+    world.entry.config.galaxus_target = "test"
+    world.drop(canp())
+    html = world.sender.messages[0].get_body(("html",)).get_content()
+    links = re.findall(r'href="([^"]+)"', html)
+    assert [link[-5:] for link in links] == [";a=ja", "=nein"]
+    assert all(link.startswith(f"http://vrd:8765/storno?t={world.token}&amp;a=") for link in links)
+    for query in ({}, {"a": "ja"}, {"a": "nein"}):
+        assert world.get(**query).status == 200
+    assert world.server.canr == [] and world.alerts.records()[0].answer == ""
+
+
+def test_accepting_sends_one_canr_and_a_result_mail(world):
+    world.entry.config.galaxus_target = "test"
+    world.a3.enter()
+    world.drop(canp())
+    page = world.post(a="ja")
+    assert page.status == 200 and "angenommen" in page.body and "an Galaxus gesendet" in page.body
+    [(folder, name, data)] = world.server.canr
+    assert folder == "/OrderData_CH/Test/partner2dg/" and name.startswith(f"GCANR_611005_{ID}_GT{ID}_")
+    assert edi.validate(data, XSD) == [] and set(values(data, "REQUESTACCEPTED")) == {"true"}
+    again = world.post(a="nein", grund="doch nicht")
+    assert "angenommen" in again.body and len(world.server.canr) == 1
+    world.inbox.tick()
+    world.inbox.tick()
+    assert len(world.sender.messages) == 2
+    assert world.sender.messages[1]["Subject"] == f"Stornierung {ID} angenommen"
+    assert "252700 löschen" in world.text()
+
+
+def test_rejecting_needs_a_reason_and_brings_the_order_back(world):
+    world.entry.config.galaxus_target = "test"
+    world.drop(canp())
+    assert world.entry.take() is None
+    for bad in ("", "   ", "x" * 101):
+        assert "Grund" in world.post(a="nein", grund=bad).body
+    assert world.server.canr == [] and world.alerts.records()[0].answer == ""
+    page = world.post(a="nein", grund="Bereits <versendet>")
+    assert "Bereits &lt;versendet&gt;" in page.body and "wieder automatisch" in page.body
+    assert values(world.server.canr[0][2], "RESPONSECOMMENT") == ["Bereits <versendet>"] * 2
+    assert world.entry.take()["orderId"] == ID
+
+
+def test_accepted_order_stays_out_of_the_robots_queue(world):
+    world.drop(canp())
+    world.post(a="ja")
+    assert world.entry.take() is None
+
+
+def test_failed_upload_is_repeated_warned_about_and_survives_a_restart(world):
+    world.entry.config.galaxus_target = "test"
+    world.server.fail = OSError("sftp down")
+    world.drop(canp())
+    assert "nicht erreichbar" in world.post(a="ja").body
+    for _ in range(10):
+        world.clock.advance(minutes=11)
+        world.alerts.tick()
+    assert [m["Subject"] for m in world.sender.messages[1:]] == [f"Antwort zur Stornierung {ID} NICHT gesendet"]
+    assert "sftp down" in world.text()
+    world.server.fail = None
+    world.start()
+    world.clock.advance(minutes=11)
+    world.alerts.tick()
+    world.alerts.tick()
+    assert len(world.server.canr) == 1 and world.sender.messages[-1]["Subject"].endswith("angenommen")
+    assert len(world.sender.messages) == 3
+
+
+def test_local_mode_only_writes_the_answer(world):
+    world.drop(canp())
+    assert "nur als Datei" in world.post(a="ja").body
+    assert world.server.files == [] and len(list((world.path / "canr").iterdir())) == 1
+
+
+def test_wrong_links_and_missing_choice(world):
+    world.drop(canp())
+    assert world.post(t="wrong", a="ja").status == 404 and world.post(t="", a="ja").status == 404
+    assert world.post().status == 400 and world.alerts.records()[0].answer == ""
+
+
+def test_unanswerable_request_points_to_the_portal(world):
+    world.entry.config.galaxus_supplier_id = ""
+    world.drop(canp())
+    assert "Partner-Portal beantworten" in world.text() and "/storno" not in world.text()
+    assert "Partner-Portal" in world.post(a="ja").body and world.alerts.records()[0].answer == ""
+
+
+def test_shipped_order_warns_before_accepting(world):
+    world.a3.enter(status="l")
+    world.drop(canp())
+    assert "schon geliefert" in world.get(a="ja").body
+    assert 'value="Bereits versendet"' in world.get(a="nein").body
+    page = world.post(a="nein", grund="Bereits versendet").body
+    assert "252700 bleibt bestehen" in page and "automatisch in A3" not in page
+
+
+def test_records_from_before_the_answer_page_still_load(world):
+    world.drop(canp())
+    path = world.path / "cancel.json"
+    import json
+    old = {k: v for k, v in json.loads(path.read_text(encoding="utf-8"))[0].items()
+           if k in ("file_name", "archive_name", "received_at", "order_id", "mailed_at", "robot")}
+    path.write_text(json.dumps([old]), encoding="utf-8")
+    world.start()
+    world.inbox.tick()
+    assert len(world.sender.messages) == 1 and world.get(t="").status == 404
