@@ -416,6 +416,29 @@ def test_incomplete_answers_keep_what_was_entered(world):
     assert world.alerts.records()[0].answer == ""
 
 
+def test_one_reason_is_enough_for_all_rejected_articles(world):
+    world.entry.config.galaxus_target = "test"
+    world.drop(canp())
+    assert world.post(a0="nein", a1="nein", g=" ").status == 400
+    assert 'name="g" maxlength="100" list="gruende" value="Bereits verpackt"' in world.post(a0="nein", g="Bereits verpackt").body
+    assert world.post(a0="nein", a1="nein", g="Bereits verpackt").status == 200
+    assert values(world.server.canr[0][2], "RESPONSECOMMENT") == ["Bereits verpackt"] * 2
+
+
+def test_an_article_can_have_its_own_reason(world):
+    world.entry.config.galaxus_target = "test"
+    world.drop(canp())
+    assert world.post(a0="nein", a1="nein", g="Bereits verpackt", g1="Bereits versendet").status == 200
+    assert values(world.server.canr[0][2], "RESPONSECOMMENT") == ["Bereits verpackt", "Bereits versendet"]
+
+
+def test_accepted_articles_ignore_the_reason(world):
+    world.entry.config.galaxus_target = "test"
+    world.drop(canp())
+    assert world.post(a0="ja", a1="ja", g="Bereits verpackt").status == 200
+    assert values(world.server.canr[0][2], "REQUESTACCEPTED") == ["true", "true"]
+
+
 def test_same_article_twice_needs_the_same_answer(world):
     world.drop(canp().replace(b"CAN-1234", b"EPS-C13S041"))
     assert "mehrfach" in world.post(a0="ja", a1="nein", g1="x").body and world.alerts.records()[0].answer == ""

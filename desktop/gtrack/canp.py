@@ -322,7 +322,7 @@ class CancelAlerts:
         it at once. "" if it counts, else why not. An upload that fails is repeated by tick()."""
         reasons = ["" if d is None else " ".join(d.split()) for d in decisions]
         if any(d is not None and not 0 < len(r) <= MAX_COMMENT for d, r in zip(decisions, reasons)):
-            return f"Für jeden abgelehnten Artikel braucht Galaxus einen Grund (höchstens {MAX_COMMENT} Zeichen)."
+            return f"Für abgelehnte Artikel braucht Galaxus einen Grund (höchstens {MAX_COMMENT} Zeichen)."
         record = self._by_token(token)
         data = self._read(record) if record is not None and record.order_id else None
         if record is None or data is None:

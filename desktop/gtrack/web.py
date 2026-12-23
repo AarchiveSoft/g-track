@@ -32,7 +32,7 @@ dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; margin: 0; }
 dt { color: #8fa6b0; } dd { margin: 0; font-family: Consolas, monospace; word-break: break-all; }
 .reason { display: none; font: inherit; width: 100%; min-height: 40px; padding: 6px 10px; border-radius: 7px;
           background: #0c1f2a; color: #eef6f9; border: 1px solid rgba(120, 197, 222, 0.24); }
-.line:has(input[value="nein"]:checked) .reason { display: block; }
+.line:has(input[value="nein"]:checked) .reason, form:has(input[value="nein"]:checked) .shared .reason { display: block; }
 .line { padding: 0 0 14px; margin-bottom: 14px; border-bottom: 1px solid rgba(120, 197, 222, 0.14); }
 .line p { margin: 6px 0 0; } .yes { color: #7fd18b; } .no { color: #f0a59e; }
 .choice { display: flex; gap: 22px; margin: 10px 0; } .choice label { cursor: pointer; }
@@ -116,8 +116,9 @@ def render_cancel_unknown() -> str:
     return _page(_CANCEL_TITLE, '<div class="card"><p>Diesen Link gibt es nicht (mehr).</p></div>', "Galaxus")
 
 
-def render_cancel(view: CancelView, choices: list[str], reasons: list[str], error: str = "") -> str:
-    """The form with one answer per article ("ja" / "nein" / "" = not chosen), or what was answered."""
+def render_cancel(view: CancelView, choices: list[str], reasons: list[str], error: str = "", reason: str = "") -> str:
+    """The form with one answer per article ("ja" / "nein" / "" = not chosen), or what was answered.
+    `reason` is the one for all rejected articles, `reasons` the differing ones of single articles."""
     record = view.record
     if view.documents is None:
         a3 = "konnte nicht gelesen werden"
@@ -155,18 +156,25 @@ def render_cancel(view: CancelView, choices: list[str], reasons: list[str], erro
     if view.shipped:
         warnings.append("Achtung: Der Auftrag ist in A3 schon geliefert oder verrechnet. Nur annehmen, was noch "
                         "gestoppt werden kann.")
+    def own_reason(i: int, text: str) -> str:
+        if len(view.rows) == 1:
+            return ""  # the shared field is enough
+        return (f'<input class="reason" name="g{i}" maxlength="{MAX_COMMENT}" list="gruende" value="{escape(text)}" '
+                f'aria-label="Anderer Grund für diesen Artikel" placeholder="Anderer Grund (nur falls nötig)">')
+
     lines = "".join(f"""
 <div class="line">{article(row)}
   <div class="choice">
     <label><input type="radio" name="a{i}" value="ja" required{" checked" if choice == "ja" else ""}> Annehmen</label>
     <label><input type="radio" name="a{i}" value="nein"{" checked" if choice == "nein" else ""}> Ablehnen</label>
   </div>
-  <input class="reason" name="g{i}" maxlength="{MAX_COMMENT}" list="gruende" value="{escape(reason)}"
-         aria-label="Grund für Galaxus" placeholder="Grund für Galaxus, z. B. Bereits versendet">
-</div>""" for i, (row, choice, reason) in enumerate(zip(view.rows, choices, reasons)))
+  {own_reason(i, own)}
+</div>""" for i, (row, choice, own) in enumerate(zip(view.rows, choices, reasons)))
     return _page(_CANCEL_TITLE, head + "".join(f'<div class="card warn"><p>{escape(w)}</p></div>' for w in warnings) + f"""
 <form class="card" action="/storno" method="post">
   <input type="hidden" name="t" value="{escape(record.token)}">{lines}
+  <div class="shared"><input class="reason" name="g" maxlength="{MAX_COMMENT}" list="gruende" value="{escape(reason)}"
+    aria-label="Grund für Galaxus" placeholder="Grund für {'die Ablehnung' if len(view.rows) == 1 else 'alle abgelehnten Artikel'}, z. B. Bereits versendet"></div>
   <datalist id="gruende"><option>Bereits versendet</option><option>Bereits verpackt</option></datalist>
   <p class="muted"><strong>Annehmen:</strong> wir liefern den Artikel nicht.
   <strong>Ablehnen:</strong> die Bestellung gilt weiter, wir liefern ihn.<br>

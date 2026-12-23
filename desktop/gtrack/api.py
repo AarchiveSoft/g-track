@@ -159,15 +159,19 @@ class Api:
         if method != "POST" or view.record.answer:
             preset = query.get("a", "")
             reason = "Bereits versendet" if view.shipped else ""
-            return Response(200, web.render_cancel(view, [preset] * len(view.rows), [reason] * len(view.rows)))
+            return Response(200, web.render_cancel(view, [preset] * len(view.rows), [""] * len(view.rows),
+                                                   reason=reason))
         choices = [query.get(f"a{i}", "") for i in range(len(view.rows))]
+        # One reason for all rejected articles; an article may have its own instead.
+        shared = query.get("g", "")
         reasons = [query.get(f"g{i}", "") for i in range(len(view.rows))]
         if any(c not in ("ja", "nein") for c in choices):
             error = "Bitte jeden Artikel annehmen oder ablehnen."
         else:
             log.info("Cancellation %s answered from %s: %s", view.record.order_id, client, choices)
-            error = self.cancels.answer(token, [None if c == "ja" else r for c, r in zip(choices, reasons)])
-        return Response(400 if error else 200, web.render_cancel(view, choices, reasons, error))
+            error = self.cancels.answer(token, [None if c == "ja" else r if r.strip() else shared
+                                                for c, r in zip(choices, reasons)])
+        return Response(400 if error else 200, web.render_cancel(view, choices, reasons, error, shared))
 
     def _robot(self, method: str, path: str, token: str, body: bytes | None, client: str) -> Response:
         secret = self.config.a3_robot_token
