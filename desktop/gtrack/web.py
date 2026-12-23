@@ -150,7 +150,7 @@ def render_cancel(view: CancelView, choices: list[str], reasons: list[str], erro
         return _page(_CANCEL_TITLE, head + f"""
 <div class="card"><p style="margin-top:0"><strong>Stornierung {ANSWER_TEXT[record.answer]}</strong>
   <span class="muted">({when})</span></p>{rows}
-  <p>{escape(state)}</p><p><strong>{escape(next_steps(record, view.documents))}</strong></p></div>""", "Galaxus")
+  <p>{escape(state)}</p><p><strong>{escape(next_steps(record, view.documents, view.rows, view.whole))}</strong></p></div>""", "Galaxus")
 
     warnings = [error] if error else []
     if view.shipped:
@@ -178,7 +178,7 @@ def render_cancel(view: CancelView, choices: list[str], reasons: list[str], erro
   <datalist id="gruende"><option>Bereits versendet</option><option>Bereits verpackt</option></datalist>
   <p class="muted"><strong>Annehmen:</strong> wir liefern den Artikel nicht.
   <strong>Ablehnen:</strong> die Bestellung gilt weiter, wir liefern ihn.<br>
-  Die Antwort lässt sich danach nicht mehr ändern. Nur einen Teil der Stückzahl zu stornieren geht hier nicht:
+  Die Antwort lässt sich danach nicht mehr ändern. Weniger Stück zu stornieren, als Galaxus möchte, geht hier nicht:
   bitte direkt mit Galaxus klären, bevor du antwortest.</p>
   <button type="submit">Antwort an Galaxus senden</button>
 </form>""", "Galaxus")

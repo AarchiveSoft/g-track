@@ -405,7 +405,7 @@ def test_mixed_answer_while_typing_is_reported_as_too_many(world):
 def test_mixed_answer_names_the_a3_order(world):
     world.a3.enter()
     world.drop(canp())
-    assert "im A3-Auftrag 252700 die stornierten Artikel löschen" in world.post(a0="ja", a1="nein", g1="x").body
+    assert "A3-Auftrag 252700 anpassen: EPS-C13S041 löschen. Alles andere" in world.post(a0="ja", a1="nein", g1="x").body
 
 
 def test_incomplete_answers_keep_what_was_entered(world):
@@ -476,3 +476,53 @@ def test_cancellations_have_their_own_recipients(world):
     world.post(a="ja")
     world.inbox.tick()
     assert [m["To"] for m in world.sender.messages] == ["storno@example.ch"] * 2
+
+
+# --- as in Galaxus's own test of 2026-12-23 ---------------------------------------------------
+
+def one_line(article, line_id, quantity, gtin=""):
+    """A request for one article, whose line number needn't be the order's."""
+    text = canp().decode()
+    first, last = text.index("<CANCELREQUEST_ITEM>"), text.rindex("</CANCELREQUEST_ITEM>") + len("</CANCELREQUEST_ITEM>")
+    pid = f"<bmecat:INTERNATIONAL_PID>{gtin}</bmecat:INTERNATIONAL_PID>" if gtin else ""
+    item = (f"<CANCELREQUEST_ITEM><LINE_ITEM_ID>{line_id}</LINE_ITEM_ID><PRODUCT_ID><bmecat:SUPPLIER_PID>{article}"
+            f"</bmecat:SUPPLIER_PID>{pid}</PRODUCT_ID><QUANTITY>{quantity}</QUANTITY>"
+            "<bmecat:ORDER_UNIT>C62</bmecat:ORDER_UNIT></CANCELREQUEST_ITEM>")
+    return (text[:first] + item + text[last:]).encode()
+
+
+def test_the_article_counts_not_the_line_number(world):
+    world.entry.config.galaxus_target = "test"
+    order = archived_order(world.path / "ordp", ID)
+    first, second = order.items
+    world.drop(one_line(second.supplier_pid, first.line_id, 1))
+    assert f"1 von {second.quantity:f} × {second.supplier_pid}" in world.text() and first.description not in world.text()
+    assert world.post(a0="ja").status == 200
+    [sent] = values(world.server.canr[0][2], "INTERNATIONAL_PID")
+    assert sent.endswith(second.gtin.lstrip("0")) and not sent.endswith(first.gtin.lstrip("0"))
+
+
+def test_swapped_line_numbers_still_cancel_the_whole_order(world):
+    data = canp().decode().replace("<LINE_ITEM_ID>1<", "<LINE_ITEM_ID>x<").replace("<LINE_ITEM_ID>2<", "<LINE_ITEM_ID>1<")
+    world.drop(data.replace("<LINE_ITEM_ID>x<", "<LINE_ITEM_ID>2<").encode())
+    assert "ganze Bestellung" in world.text() and world.entry.take() is None
+    world.post(a0="ja", a1="nein", g="Bereits verpackt")  # the robot must drop the accepted article, not the other
+    keys = [s["keys"] for s in world.entry.take()["steps"]]
+    assert "CAN-1234{ENTER}" in keys and "EPS-C13S041{ENTER}" not in keys
+
+
+def test_unknown_article_is_not_mixed_up_with_an_order_line(world):
+    world.drop(one_line("OTHER-1", "1", 1, gtin="4006381333931"))
+    assert "1 von – × OTHER-1" in world.text() and "Epson" not in world.text()
+    world.drop(one_line("OTHER-1", "1", 1), name="GCANP_611005_2.xml")  # no GTIN: never the other line's
+    assert "Partner-Portal beantworten" in world.text()
+
+
+def test_part_of_a_quantity_says_what_remains(world):
+    world.a3.enter()
+    world.drop(one_line("EPS-C13S041", "1", 2))
+    page = world.post(a0="ja").body
+    assert "A3-Auftrag 252700 anpassen: EPS-C13S041 von 3 auf 1 Stück ändern. Alles andere bleibt" in page
+    assert "löschen" not in page
+    world.inbox.tick()
+    assert "EPS-C13S041 von 3 auf 1 Stück ändern" in world.text()

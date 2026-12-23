@@ -112,13 +112,33 @@ def parse_cancel(data: bytes) -> CancelRequest:
     return CancelRequest(order_id, _text(info, _O + "CANCELREQUEST_DATE"), tuple(items))
 
 
+def match_lines(request: CancelRequest, order) -> list:
+    """The order line (or None) behind each line of the request. Galaxus numbers the lines of a request
+    on its own (seen 2026-12-23: line 1 of the request was line 2 of the order), so the article decides;
+    the line number only picks between several lines with the same article, or stands in if the request
+    names no article at all."""
+    found = []
+    for item in request.items:
+        lines = list(order.items) if order is not None else []
+        gtin = gtin14(item.gtin)
+        if item.article or gtin or item.buyer_pid:
+            lines = ([i for i in lines if item.article and i.supplier_pid.upper() == item.article.upper()]
+                     or [i for i in lines if gtin and gtin14(i.gtin) == gtin]
+                     or [i for i in lines if item.buyer_pid and i.buyer_pid == item.buyer_pid])
+            found.append(next((i for i in lines if i.line_id == item.line_id), lines[0] if lines else None))
+        else:
+            found.append(next((i for i in lines if i.line_id == item.line_id), None))
+    return found
+
+
 def cancels_everything(request: CancelRequest, order) -> bool:
     """Whether the request covers the full quantity of every line of the order (GalaxusOrder)."""
     if order is None or not order.items:
         return False
     cancelled: Counter = Counter()
-    for item in request.items:
-        cancelled[item.line_id] += item.quantity
+    for item, known in zip(request.items, match_lines(request, order)):
+        if known is not None:
+            cancelled[known.line_id] += item.quantity
     return all(cancelled[i.line_id] >= i.quantity for i in order.items)
 
 
@@ -128,14 +148,12 @@ def build_canr(request: CancelRequest, order, reasons: list[str], now: datetime)
     number or GTIN is neither in the request nor in the order."""
     ET.register_namespace("", edi.OPENTRANS_NS)
     ET.register_namespace("bmecat", edi.BMECAT_NS)
-    ordered = {i.line_id: i for i in order.items} if order is not None else {}
     root = ET.Element(_O + "CANCELCONFIRMATION", {"version": "2.1"})
     info = ET.SubElement(ET.SubElement(root, _O + "CANCELCONFIRMATION_HEADER"), _O + "CANCELCONFIRMATION_INFO")
     ET.SubElement(info, _O + "ORDER_ID").text = request.order_id
     ET.SubElement(info, _O + "CANCELCONFIRMATION_DATE").text = now.strftime("%Y-%m-%dT%H:%M:%S")
     lines = ET.SubElement(root, _O + "CANCELCONFIRMATION_ITEM_LIST")
-    for item, reason in zip(request.items, reasons, strict=True):
-        known = ordered.get(item.line_id)
+    for item, known, reason in zip(request.items, match_lines(request, order), reasons, strict=True):
         article = item.article or (known.supplier_pid if known else "")
         gtin = gtin14(item.gtin) or gtin14(known.gtin if known else "")
         buyer_pid = item.buyer_pid or (known.buyer_pid if known else "")
@@ -357,7 +375,8 @@ class CancelAlerts:
                 log.error("Galaxus cancellation %s: answer could not be saved: %s", record.order_id, exc)
                 return "Die Antwort konnte nicht gespeichert werden. Bitte nochmals versuchen."
         log.info("Galaxus cancellation for order %s %s %s", record.order_id, record.answer, reasons)
-        dropped = [item.line_id for item, reason in zip(request.items, reasons) if not reason]
+        lines = match_lines(request, self._find_order(request.order_id))
+        dropped = [line.line_id for line, reason in zip(lines, reasons) if line is not None and not reason]
         if any(reasons) and self._entry is not None and self._entry.restore(record.order_id, dropped):
             with self._lock:
                 record.restored = True
@@ -436,8 +455,10 @@ class CancelAlerts:
             message = EmailMessage()
             data = self._read(record)
             request = parse_cancel(data) if data is not None else None
-            rows = _rows(request, self._find_order(request.order_id)) if request is not None else []
-            message["Subject"], text = render_result(record, rows, self._a3_state(record.order_id))
+            order = self._find_order(request.order_id) if request is not None else None
+            rows = _rows(request, order) if request is not None else []
+            whole = request is not None and cancels_everything(request, order)
+            message["Subject"], text = render_result(record, rows, self._a3_state(record.order_id), whole)
             message["From"], message["To"] = self.config.mail_from, ", ".join(recipients)
             message.set_content(text)
             try:
@@ -564,32 +585,49 @@ def canr_file_name(supplier_id: str, order_id: str, now: datetime) -> str:
     return f"GCANR_{supplier_id}_{order_id}_GT{order_id}_{now:%Y%m%d%H%M%S}.xml"
 
 
-def next_steps(record: CancelRecord, documents: list[tuple[str, str]] | None) -> str:
-    """What is left to do by hand after the answer."""
+def _changes(rows: list[tuple[str, str, str, str]], reasons: list[str]) -> str:
+    """What the accepted lines mean for the A3 order: "K6365 von 4 auf 2 Stück ändern, K4132 löschen"."""
+    changes = []
+    for (article, _, cancel, total), reason in zip(rows, reasons):
+        if reason:
+            continue
+        try:
+            left = Decimal(total) - Decimal(cancel)
+        except InvalidOperation:  # "–": not in the order as received
+            changes.append(f"{article} um {cancel} Stück verringern")
+            continue
+        changes.append(f"{article} von {total} auf {_quantity(left)} Stück ändern" if left > 0 else f"{article} löschen")
+    return ", ".join(changes)
+
+
+def next_steps(record: CancelRecord, documents: list[tuple[str, str]] | None,
+               rows: list[tuple[str, str, str, str]], whole: bool) -> str:
+    """What is left to do by hand after the answer. `whole`: the request covers the whole order."""
     numbers = ", ".join(number for number, _ in documents or [])
     if record.answer in ("accepted", "mixed"):
-        part = record.answer == "mixed"
+        part = record.answer == "mixed" or not whole
+        changes = _changes(rows, _reasons(record, len(rows))) or "die stornierten Stückzahlen abziehen"
         if documents is None:
             return ("A3 war nicht erreichbar: bitte prüfen, ob es einen Auftrag gibt, und ihn "
-                    f"{'anpassen' if part else 'löschen oder anpassen'}.")
+                    + (f"anpassen: {changes}." if part else "löschen."))
         if any(status in ("l", "f") for _, status in documents):
             return f"Achtung: A3-Auftrag {numbers} ist schon geliefert oder verrechnet. Bitte sofort mit der " \
                    "Logistik klären."
         if documents and part:
-            return (f"Jetzt die Logistik informieren und im A3-Auftrag {numbers} die stornierten Artikel löschen. "
-                    "Die abgelehnten bleiben drin und werden geliefert.")
+            return (f"Jetzt die Logistik informieren und den A3-Auftrag {numbers} anpassen: {changes}. "
+                    "Alles andere bleibt drin und wird geliefert.")
         if documents:
-            return f"Jetzt die Logistik informieren und den A3-Auftrag {numbers} löschen oder anpassen."
+            return f"Jetzt die Logistik informieren und den A3-Auftrag {numbers} löschen."
         if record.restored:
             return "Die übrigen Artikel werden jetzt automatisch in A3 erfasst, ohne die stornierten."
         if record.robot == "running" and part:
-            return "Der A3-Roboter hat die Bestellung gerade erfasst. Bitte die stornierten Artikel in A3 löschen."
+            return f"Der A3-Roboter hat die Bestellung gerade erfasst. Bitte in A3 anpassen: {changes}."
         if record.robot == "running":
             return "Der A3-Roboter hat die Bestellung gerade erfasst. Bitte den Auftrag in A3 löschen."
         if record.robot == "removed":
             return "Die Bestellung wird nicht in A3 erfasst. Es ist nichts mehr zu tun."
-        return ("In A3 gibt es noch keinen Auftrag mit dieser Referenz. Falls er noch erfasst wird, die stornierten "
-                "Positionen dort löschen.")
+        return ("In A3 gibt es noch keinen Auftrag mit dieser Referenz. Falls er noch erfasst wird, ihn dort "
+                + (f"anpassen: {changes}." if part else "löschen."))
     if documents:
         return f"Die Bestellung gilt weiter: A3-Auftrag {numbers} bleibt bestehen."
     if record.restored:
@@ -598,7 +636,7 @@ def next_steps(record: CancelRecord, documents: list[tuple[str, str]] | None) ->
 
 
 def render_result(record: CancelRecord, rows: list[tuple[str, str, str, str]],
-                  documents: list[tuple[str, str]] | None) -> tuple[str, str]:
+                  documents: list[tuple[str, str]] | None, whole: bool) -> tuple[str, str]:
     """(subject, text) once the answer is out, or if it can't be sent."""
     answer = ANSWER_TEXT[record.answer]
     lines = [""] if rows else []
@@ -615,16 +653,14 @@ def render_result(record: CancelRecord, rows: list[tuple[str, str, str, str]],
     note = {"written": ["", "Lokaler Modus: Die Antwort wurde nur als Datei gespeichert, nicht gesendet."]}
     return (f"Stornierung {record.order_id} {answer}",
             "\n".join([f"Die Stornierung der Galaxus-Bestellung {record.order_id} wurde {answer}.", *lines, "",
-                       next_steps(record, documents), *note.get(record.canr_status, []), "",
+                       next_steps(record, documents, rows, whole), *note.get(record.canr_status, []), "",
                        "Automatisch erstellt von G-Track."]))
 
 
 def _rows(request: CancelRequest, order) -> list[tuple[str, str, str, str]]:
     """(article, name, quantity to cancel, quantity ordered) per line."""
-    ordered = {i.line_id: i for i in order.items} if order is not None else {}
     rows = []
-    for item in request.items:
-        known = ordered.get(item.line_id)
+    for item, known in zip(request.items, match_lines(request, order)):
         rows.append((item.article or (known.supplier_pid if known else "") or "?",
                      known.description if known else "", _quantity(item.quantity),
                      _quantity(known.quantity) if known else "–"))

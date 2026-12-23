@@ -196,6 +196,24 @@ def test_half_finished_order_is_named_and_not_retried(tmp_path):
     assert "unvollständiger Auftrag entstanden (252701)" in sender.messages[0].get_body(("plain",)).get_content()
 
 
+def test_the_robots_previous_order_is_not_a_leftover(tmp_path):
+    """Two orders right after each other: the first one is complete and must never be called half-finished."""
+    queue, clock, a3, sender, events = make(tmp_path)
+    second = "116914612"
+    (tmp_path / "ordp" / f"GORDP_611005_{second}.xml").write_bytes(ordp(second))
+    queue.add(second, f"GORDP_611005_{second}.xml")
+    queue.report(queue.take()["id"], True, "gespeichert")
+    a3.enter(number="252861")
+    job = queue.take()
+    assert job["orderId"] == second
+    a3.enter(number="252862", reference=second)
+    a3.enter(number="252863", reference="", status="e", lines=())  # a real leftover is still named
+    queue.report(job["id"], True, "gespeichert")
+    queue.tick()
+    entry = next(j for j in queue.jobs() if j.order_id == second)
+    assert (entry.status, entry.a3_order, entry.leftovers) == ("done", "252862", ["252863"])
+
+
 def test_differences_ask_for_a_check(tmp_path):
     queue, clock, a3, sender, events = make(tmp_path)
     job = queue.take()

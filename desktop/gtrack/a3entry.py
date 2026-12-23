@@ -645,6 +645,11 @@ class EntryQueue:
             since = datetime.fromisoformat(job.taken_at) - timedelta(minutes=1)
             by_robot = self._repository.entry_orders_saved_by(self.config.a3_robot_user.lower(), since)
             entered = [self._repository.entered_order(n) for n in found]
+            # `since` reaches back into the robot's previous order: that one is not a leftover of this job.
+            with self._lock:
+                other_ids = set(self._jobs) - {job.order_id}
+            saved = {n: self._repository.entered_order(n) for n in by_robot if n not in found}
+            others = {n for n, e in saved.items() if e is not None and e.reference.strip() in other_ids}
         except Exception as exc:
             log.warning("A3 entry: checking order %s failed: %s", job.order_id, exc)
             with self._lock:
@@ -653,7 +658,7 @@ class EntryQueue:
             if job.checks >= CHECK_TRIES * 3:
                 self._finish(job, "manual", f"A3-Datenbank nicht erreichbar beim Prüfen ({exc})")
             return
-        leftovers = [n for n in by_robot if n not in found]
+        leftovers = [n for n in by_robot if n not in found and n not in others]
         entered = [e for e in entered if e is not None]
 
         if len(entered) == 1 and order is not None:
