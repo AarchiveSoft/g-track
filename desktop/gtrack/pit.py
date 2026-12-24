@@ -11,6 +11,7 @@ Run from the desktop folder, with the SFTP login and galaxus_supplier_id in conf
     .venv\\Scripts\\python -m gtrack.pit list             the test orders received so far
     .venv\\Scripts\\python -m gtrack.pit respond 12345    dispatch notice (DELR) + invoice (INVO)
     .venv\\Scripts\\python -m gtrack.pit respond 12345 --only delr   (or invo, or ordr: a corrected confirmation)
+    .venv\\Scripts\\python -m gtrack.pit respond 12345 --less K6365=2   without 2 cancelled pieces of K6365
 
 --dry-run writes the files to galaxus/ only (nothing is fetched, removed or uploaded).
 Galaxus checks every uploaded file and mails the result.
@@ -46,6 +47,19 @@ def document_number(order: GalaxusOrder) -> str:
 def dummy_tracking(order: GalaxusOrder) -> str:
     """A Swiss Post shaped number per order (direct deliveries need a SHIPMENT_ID)."""
     return "9937" + "".join(c for c in order.order_id if c.isdigit())[-14:].zfill(14)
+
+
+def without_cancelled(order: GalaxusOrder, less: list[str]) -> GalaxusOrder:
+    """The order without the cancelled pieces ("ARTICLE=PIECES" each); raises ValueError if they don't fit."""
+    for entry in less:
+        article, _, number = entry.rpartition("=")
+        line = next((i for i in order.items if i.supplier_pid == article), None)
+        if line is None or not number.isdigit() or not 0 < int(number) <= line.quantity:
+            raise ValueError(f"--less {entry}: not in the order like this ("
+                             + ", ".join(f"{i.supplier_pid}={i.quantity:f}" for i in order.items) + ")")
+        order = replace(order, items=tuple(replace(i, quantity=i.quantity - int(number)) if i is line else i
+                                           for i in order.items if i is not line or i.quantity > int(number)))
+    return order
 
 
 def _address(order: GalaxusOrder) -> DelrAddress:
@@ -153,10 +167,15 @@ def list_orders(config: Config) -> None:
             print(f"    ! {issue}")
 
 
-def respond(config: Config, order_id: str, only: str) -> int:
+def respond(config: Config, order_id: str, only: str, less: list[str] | None = None) -> int:
     order = archived_order(edi.galaxus_dir(config) / "ordp", order_id)
     if order is None:
         print(f"Order {order_id} not received yet – run 'fetch' first.")
+        return 1
+    try:
+        order = without_cancelled(order, less or [])
+    except ValueError as exc:
+        print(exc)
         return 1
     issues = problems(order)
     if issues:
@@ -176,6 +195,7 @@ def respond(config: Config, order_id: str, only: str) -> int:
         info = invo_info(order, issuer_address(config), now)
         documents.append(("INVO", invo_file_name(supplier, info, now), build_invo(info, config, now, order), "invo"))
 
+    print("Contents: " + ", ".join(f"{i.quantity:f} x {i.supplier_pid}" for i in order.items))
     failed = 0
     for kind, name, data, folder in documents:
         errors = check_ordr(config, data) if kind == "ORDR" else edi.check(config, data)
@@ -206,6 +226,8 @@ def main(argv: list[str] | None = None) -> int:
     answer = commands.add_parser("respond", help="send DELR and INVO for a test order")
     answer.add_argument("order_id")
     answer.add_argument("--only", choices=("all", "delr", "invo", "ordr"), default="all")
+    answer.add_argument("--less", action="append", default=[], metavar="ARTICLE=PIECES",
+                        help="leave out pieces that were cancelled (may be repeated)")
     args = parser.parse_args(argv)
 
     config = _config(args.dry_run)
@@ -214,7 +236,7 @@ def main(argv: list[str] | None = None) -> int:
     elif args.command == "list":
         list_orders(config)
     else:
-        return respond(config, args.order_id, args.only)
+        return respond(config, args.order_id, args.only, args.less)
     return 0
 
 
